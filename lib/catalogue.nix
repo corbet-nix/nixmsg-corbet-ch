@@ -33,7 +33,8 @@
 #
 # `flatpakRemote` names WHICH remote `flatpak` actually lives on, `null` meaning Flathub — the
 # assumption every consumer of this catalogue used to hardcode instead of reading it from here
-# (modules/flatpak-install.nix `remote-add`'d only Flathub and installed only from it). That
+# (this repo's own installer, now nixflat's, `remote-add`'d only Flathub and installed only from
+# it before that was fixed). That
 # assumption is false for Threema specifically: `ch.threema.threema-desktop` does NOT exist on
 # Flathub at all — Flathub's own Threema listing is `ch.threema.threema-web-desktop`, a DIFFERENT
 # app (the browser-wrapper variant, not the desktop client this catalogue names). The real desktop
@@ -151,13 +152,19 @@
 #             whether Zoom's own code calls it, or with what string. `StartupWMClass=zoom`, read
 #             from two independent shipped `.desktop` files, is kept below as the best available
 #             placeholder — no longer claimed as settled.
+#   mumble    LIVE — launched on a live Arch host (2026-08-04), `scrollmsg -t get_tree`: app_id
+#             "info.mumble.Mumble" for both windows Mumble opens on first run (the main window
+#             and its audio-config wizard dialog — same id for both). NOT "mumble": that's
+#             `StartupWMClass=mumble` in the shipped `.desktop` file
+#             (`/usr/share/applications/info.mumble.Mumble.desktop`), exactly the wrong X11-only
+#             field this header explains above — the live capture is the one kept.
 #
-# EVERY `flatpak` ID BELOW WAS CHECKED AGAINST A LIVE FLATHUB, not assumed — seven resolve there
-# (discord, telegram, signal, element, teams, whatsapp, zoom; confirmed via `flatpak remote-ls
-# flathub` and, for whatsapp/zoom specifically, `flatpak remote-info flathub <id>`, 2026-08-03);
-# threema's does not and carries `flatpakRemote` naming its real vendor repo instead. Do not add a
-# `flatpak` id to a future entry without the same check — a wrong id is invisible at eval time and
-# only surfaces as an install failure on a real host.
+# EVERY `flatpak` ID BELOW WAS CHECKED AGAINST A LIVE FLATHUB, not assumed — eight resolve there
+# (discord, telegram, signal, element, teams, whatsapp, zoom, mumble; confirmed via `flatpak
+# remote-ls flathub` and, for whatsapp/zoom/mumble specifically, `flatpak remote-info flathub
+# <id>`, 2026-08-03/2026-08-04); threema's does not and carries `flatpakRemote` naming its real
+# vendor repo instead. Do not add a `flatpak` id to a future entry without the same check — a
+# wrong id is invisible at eval time and only surfaces as an install failure on a real host.
 #
 { ... }:
 {
@@ -174,6 +181,7 @@
     # Confirmed live against `flatpak remote-ls flathub`, 2026-08-03 — genuinely on Flathub.
     flatpakRemote = null;
     # LIVE — launched on a live Arch host (2026-08-03), scrollmsg -t get_tree: app_id "discord".
+    dataPath = ".config/discord";
     appId = "discord";
   };
 
@@ -193,6 +201,7 @@
     # LIVE, and the proof cited in the header above: was already running on a live Arch host,
     # scrollmsg -t get_tree: app_id "org.telegram.desktop" (the desktop-file id) — NOT
     # "TelegramDesktop" (that's StartupWMClass, the wrong X11-only field; see the header).
+    dataPath = ".local/share/TelegramDesktop";
     appId = "org.telegram.desktop";
   };
 
@@ -216,6 +225,7 @@
     # Wayland app_id is this string with the .desktop suffix stripped. Live attempt aborted:
     # signal-desktop's local DB failed to decrypt against this host's current keyring backend (an
     # unrelated, in-flight issue) and it crashed before ever mapping a window.
+    dataPath = ".config/Signal";
     appId = "signal";
   };
 
@@ -238,6 +248,7 @@
     # (read directly out of /usr/lib/element/app.asar on a live Arch host), with the developers'
     # own comment attached to the call: "Set the desktop name explicitly to ensure correct
     # WM_CLASS and Wayland app_id when running with a system Electron binary."
+    dataPath = ".config/Element";
     appId = "Element";
   };
 
@@ -262,6 +273,7 @@
     # package.json's `name` field ("teams-for-linux", already a valid slug) — confirmed against
     # this package's actual shipped Electron version, 42.5.0. NOT the Flatpak id this table
     # previously guessed by naming convention.
+    dataPath = ".config/teams-for-linux";
     appId = "teams-for-linux";
   };
 
@@ -295,6 +307,24 @@
     flatpakRemote = {
       name = "threema-desktop";
       url = "https://releases.threema.ch/flatpak/threema-desktop/";
+      # A BARE OSTREE REPO, not a `.flatpakrepo` — and that distinction is load-bearing, not
+      # cosmetic. A `.flatpakrepo` (Flathub's url is one) carries the remote's public key inline
+      # as `GPGKey=`; this url carries nothing. `flatpak remote-add` accepts it regardless and
+      # succeeds, then every later operation on that remote fails with
+      # "Can't check signature: public key not found" — the key is missing, but the error names
+      # the summary, so it reads like a broken repo rather than a keyless remote.
+      #
+      # Threema's own documented install command is a `.flatpakref`, never a remote-add, for
+      # exactly this reason: the ref carries `GPGKey=`, `Url=` and `SuggestRemoteName=` together,
+      # so `flatpak install --from` registers the remote WITH its key and installs in one step.
+      # Verified live 2026-08-04 (HTTP 200, `GPGKey=` present); no `.flatpakrepo` is published at
+      # any conventional path (four probed, all 404).
+      #
+      # Found the hard way: a host that had this remote added BY HAND months earlier worked, and
+      # a fresh host failed — the difference being a `threema-desktop.trustedkeys.gpg` sitting in
+      # one repo and not the other. A catalogue that only names a url reproduces the hand-setup,
+      # not the working state.
+      flatpakref = "https://releases.threema.ch/flatpak/threema-desktop/ch.threema.threema-desktop.flatpakref";
     };
     # SPLIT, confirmed rather than merely suspected now — see the header and
     # ../experiments/README.md #002. The flatpak build's app_id is LIVE-verified "Threema":
@@ -305,6 +335,7 @@
     # bundled Electron) whose source sets neither `desktopName` nor calls `setDesktopName()`
     # anywhere: UNVERIFIED. This field holds the one confirmed value; do not assume it also
     # matches the aur/nixpkgs channel's real window.
+    dataPath = ".var/app/ch.threema.threema-desktop";
     appId = "Threema";
   };
 
@@ -321,13 +352,21 @@
     #
     # Whatsie was this table's previous pick; it isn't gone from the AUR, it's simply no longer
     # the better-maintained of the two by any measure checked here — revisit this pick if that
-    # gap closes, not on taste. (AUR also hosts "zapzap-bin", a separately-maintained, 1-vote
-    # package installing from the project's published wheel rather than building from source; not
-    # picked here because the from-source "zapzap" package already builds cleanly and carries the
-    # adoption signal above — same reasoning this table already applies to threema's from-source
-    # AUR build over a prebuilt alternative.)
+    # gap closes, not on taste.
+    #
+    # "zapzap-bin" RATHER THAN "zapzap", and the adoption numbers are the wrong criterion here.
+    # Both package the SAME upstream at the same version (7.2 at the time of writing); the only
+    # difference is that "zapzap" compiles PyQt6 + PyQt6-WebEngine on every host that installs it
+    # and "zapzap-bin" installs the project's own published wheel. A fleet pays that compile once
+    # per machine, and a source build is one more thing that can fail on a host with a slightly
+    # different toolchain — which it did, on a container where the from-source package aborted
+    # while every other declared package converged. Vote counts measure how many people run a
+    # package, not whether building it is a sensible thing for a reconciler to do unattended.
+    #
+    # The artifact still comes from upstream either way; what is skipped is the local compile,
+    # not the provenance.
     repo = null;
-    aur = "zapzap";
+    aur = "zapzap-bin";
     # pyproject.toml's own [project.scripts] entry point: `zapzap = "zapzap.__main__:main"` — read
     # directly out of upstream source (tag 7.2), matching the AUR PKGBUILD's wheel install and the
     # pkgname itself; not installed on a live Arch host to also check with pacman -Ql.
@@ -349,6 +388,7 @@
     # point moves independent of this table. The app_id claim above does not depend on which
     # version is actually pinned: setDesktopFileName's argument hasn't changed across the tags
     # checked here.
+    dataPath = ".config/zapzap";
     appId = "com.rtosta.zapzap";
   };
 
@@ -385,6 +425,37 @@
     # afterward. Source: the vendor binary is proprietary and stripped; it links the
     # QGuiApplication::setDesktopFileName symbol, but nothing confirms whether Zoom's own code
     # calls it, or with what string.
+    dataPath = ".config/zoomus.conf";
     appId = "zoom";
+  };
+
+  mumble = {
+    # VOICE, NOT CHAT — the one entry here that is not a messaging client. Kept in this catalogue
+    # anyway because the operator's own definition for this table is by USE, not by protocol:
+    # this is the app you open to talk to people, the same slot Discord/Teams/Zoom already fill
+    # here with their own voice channels, and a ninth "just voice" table would only split one
+    # install/autostart/workspace-pin mechanism into two for no real gain.
+    #
+    # extra/mumble, confirmed 2026-08-04 (`pacman -Qi mumble` -> `Installed From:
+    # cachyos-extra-v3`, CachyOS's mirror of Arch `extra`). No AUR needed.
+    repo = "mumble";
+    aur = null;
+    # pacman -Ql mumble | grep /usr/bin/ -> /usr/bin/mumble AND /usr/bin/mumble-overlay,
+    # confirmed on a live Arch host, 2026-08-04. NOT "mumble-overlay": that binary is the
+    # LD_PRELOAD in-game overlay helper (an optional dependency of the package, "bash: for
+    # mumble-overlay"), not the client itself — launching it directly opens nothing.
+    binary = "mumble";
+    # nix eval --raw <pinned nixpkgs>#legacyPackages.x86_64-linux.mumble.name -> mumble-1.5.901,
+    # confirmed 2026-08-04 against the exact nixpkgs revision infra's flake.lock pins (nixpkgs
+    # tracks its own point in mumble's history, same expected drift zapzap's own entry documents).
+    nixpkgs = "mumble";
+    flatpak = "info.mumble.Mumble";
+    # Confirmed live against `flatpak remote-info flathub info.mumble.Mumble`, 2026-08-04 —
+    # genuinely on Flathub (version 1.5.915 there, matching the repo package's own version).
+    flatpakRemote = null;
+    # LIVE — see the header's own per-app section above for the capture and the StartupWMClass
+    # contrast.
+    dataPath = ".config/Mumble";
+    appId = "info.mumble.Mumble";
   };
 }

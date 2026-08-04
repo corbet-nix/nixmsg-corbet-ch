@@ -153,9 +153,12 @@ in
       readOnly = true;
       description = ''
         Enabled apps resolved to the "flatpak" channel, as `{ id, remoteName, remoteUrl }`.
-        Neither a NixOS nor an Arch package manager installs these — see
-        modules/flatpak-install.nix, imported by both platform backends, which installs them via
-        a systemd oneshot.
+        Neither a NixOS nor an Arch package manager installs these, and NEITHER DOES THIS REPO —
+        this list is inert until a consumer hands it to an installer. nixflat
+        (github:julian-corbet/nixflat-corbet-ch) is the one written against this exact shape, and
+        it accepts several catalogues at once, which is the point:
+
+            nixflat.apps = config.nixmsg.flatpakApps ++ config.nixoffice.flatpakApps;
 
         Carries the remote alongside the id RATHER THAN a bare id list, because "which Flatpak
         remote" is not always Flathub — see lib/catalogue.nix's `flatpakRemote` field, and its
@@ -232,11 +235,16 @@ in
 
     nixmsg.archPackages = lib.unique (map (a: a.packageName) (lib.filter (a: a.channel == "repo") resolved));
     nixmsg.aurPackages = lib.unique (map (a: a.packageName) (lib.filter (a: a.channel == "aur") resolved));
+    # `flatpakref` travels with the id and remote for the same reason they travel together at all:
+    # it is a property of where this app really lives, and a consumer that had to look it up
+    # separately would be reconstructing the catalogue. Null for anything on Flathub — a
+    # `.flatpakrepo` url already carries its own signing key, so no per-app ref is needed.
     nixmsg.flatpakApps = lib.unique (map
       (a: {
         id = a.packageName;
         remoteName = if a.flatpakRemote == null then flathubRemote.name else a.flatpakRemote.name;
         remoteUrl = if a.flatpakRemote == null then flathubRemote.url else a.flatpakRemote.url;
+        flatpakref = if a.flatpakRemote == null then null else (a.flatpakRemote.flatpakref or null);
       })
       (lib.filter (a: a.channel == "flatpak") resolved));
 
