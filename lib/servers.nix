@@ -52,7 +52,7 @@
 # wake front that could be right: the request that would have woken it is the one that was
 # supposed to be delivered. That is a fact about the software's role, so it lives here, and the
 # cluster module refuses `scaling = "scale-to-zero"` on the strength of it.
-{}:
+{ }:
 {
   servers = {
     mattermost = {
@@ -102,12 +102,30 @@
 
         readOnly = false;
         mounts = [
-          { mountPath = "/mattermost/config"; subPath = "config"; }
-          { mountPath = "/mattermost/data"; subPath = "data"; }
-          { mountPath = "/mattermost/logs"; subPath = "logs"; }
-          { mountPath = "/mattermost/plugins"; subPath = "plugins"; }
-          { mountPath = "/mattermost/client/plugins"; subPath = "client/plugins"; }
-          { mountPath = "/mattermost/bleve-indexes"; subPath = "bleve-indexes"; }
+          {
+            mountPath = "/mattermost/config";
+            subPath = "config";
+          }
+          {
+            mountPath = "/mattermost/data";
+            subPath = "data";
+          }
+          {
+            mountPath = "/mattermost/logs";
+            subPath = "logs";
+          }
+          {
+            mountPath = "/mattermost/plugins";
+            subPath = "plugins";
+          }
+          {
+            mountPath = "/mattermost/client/plugins";
+            subPath = "client/plugins";
+          }
+          {
+            mountPath = "/mattermost/bleve-indexes";
+            subPath = "bleve-indexes";
+          }
         ];
       };
 
@@ -208,7 +226,7 @@
         prepare = false;
 
         readOnly = false;
-        mounts = [{ mountPath = "/var/lib/tuwunel"; }];
+        mounts = [ { mountPath = "/var/lib/tuwunel"; } ];
       };
 
       # A SECRET CONSUMED AS A FILE, which is a different noun from a secret consumed as an

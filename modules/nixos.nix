@@ -19,7 +19,12 @@
 # imported modules/nixmsg.nix and did nothing else -- a file whose only content was an indirection.
 # `systemManagerModules.default` points straight at modules/nixmsg.nix now (see flake.nix).
 #
-{ config, lib, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 let
   cfg = config.nixmsg;
   resolves = attr: lib.hasAttrByPath (lib.splitString "." attr) pkgs;
@@ -29,9 +34,9 @@ in
   imports = [ ./nixmsg.nix ];
 
   config = {
-    environment.systemPackages =
-      map (a: lib.getAttrFromPath (lib.splitString "." a) pkgs)
-        (lib.filter resolves cfg.nixosPackages);
+    environment.systemPackages = map (a: lib.getAttrFromPath (lib.splitString "." a) pkgs) (
+      lib.filter resolves cfg.nixosPackages
+    );
 
     warnings =
       lib.optional (cfg.unavailableOnNixos != [ ]) ''

@@ -41,7 +41,13 @@ let
     url = "https://flathub.org/repo/flathub.flatpakrepo";
   };
 
-  channelType = lib.types.nullOr (lib.types.enum [ "repo" "aur" "flatpak" ]);
+  channelType = lib.types.nullOr (
+    lib.types.enum [
+      "repo"
+      "aur"
+      "flatpak"
+    ]
+  );
 
   appOptions = name: {
     enable = lib.mkEnableOption "the ${name} messenger app";
@@ -62,27 +68,43 @@ let
   # back when an operator names a channel the catalogue entry has no value for — a typo'd
   # override that quietly resolves to nothing is exactly the failure mode this module exists to
   # remove (same reasoning as nixdev's mkGroup: an unknown key is an error, not a silent no-op).
-  resolveApp = name:
+  resolveApp =
+    name:
     let
       entry = catalogue.${name};
       requested = cfg.apps.${name}.channel;
       auto =
-        if entry.repo != null then "repo"
-        else if entry.aur != null then "aur"
-        else if entry.flatpak != null then "flatpak"
-        else null;
+        if entry.repo != null then
+          "repo"
+        else if entry.aur != null then
+          "aur"
+        else if entry.flatpak != null then
+          "flatpak"
+        else
+          null;
       channel = if requested != null then requested else auto;
-      channelValue = { repo = entry.repo; aur = entry.aur; flatpak = entry.flatpak; }.${
-      if channel == null then "repo" else channel
-      };
+      channelValue =
+        {
+          repo = entry.repo;
+          aur = entry.aur;
+          flatpak = entry.flatpak;
+        }
+        .${if channel == null then "repo" else channel};
     in
     assert lib.assertMsg (channel != null)
       "nixmsg.apps.${name}: catalogue entry has no repo, aur, or flatpak channel at all — this is a catalogue bug, not a config error.";
     assert lib.assertMsg (channelValue != null)
       "nixmsg.apps.${name}.channel = \"${channel}\" was requested, but lib/catalogue.nix has no \"${channel}\" value for ${name}. Available: ${
-        lib.concatStringsSep ", " (lib.filter (c: entry.${c} != null) [ "repo" "aur" "flatpak" ])
+        lib.concatStringsSep ", " (
+          lib.filter (c: entry.${c} != null) [
+            "repo"
+            "aur"
+            "flatpak"
+          ]
+        )
       }.";
-    entry // {
+    entry
+    // {
       inherit name channel;
       packageName = channelValue;
     };
@@ -104,7 +126,10 @@ in
     apps = lib.genAttrs appNames (name: appOptions name);
 
     distro = lib.mkOption {
-      type = lib.types.enum [ "arch" "cachyos" ];
+      type = lib.types.enum [
+        "arch"
+        "cachyos"
+      ];
       default = "arch";
       description = ''
         Which Arch-family distribution this host runs. Read for ONE purpose: deciding whether a
@@ -262,63 +287,71 @@ in
     # A build-time typo check for both nixmsg.autostart and nixmsg.workspacePin.apps: naming an
     # app that isn't also enabled is refused rather than silently ignored.
     assertions =
-      map
-        (n: {
-          assertion = cfg.apps.${n}.enable;
-          message = "nixmsg.autostart names \"${n}\", but nixmsg.apps.${n}.enable is false.";
-        })
-        cfg.autostart
-      ++ map
-        (n: {
-          assertion = cfg.apps.${n}.enable;
-          message = "nixmsg.workspacePin.apps names \"${n}\", but nixmsg.apps.${n}.enable is false.";
-        })
-        cfg.workspacePin.apps;
+      map (n: {
+        assertion = cfg.apps.${n}.enable;
+        message = "nixmsg.autostart names \"${n}\", but nixmsg.apps.${n}.enable is false.";
+      }) cfg.autostart
+      ++ map (n: {
+        assertion = cfg.apps.${n}.enable;
+        message = "nixmsg.workspacePin.apps names \"${n}\", but nixmsg.apps.${n}.enable is false.";
+      }) cfg.workspacePin.apps;
 
     nixmsg.resolved = resolved;
 
     # "repo" always lands here; "aur" lands here too, but only on the distro named in the entry's
     # own `archRepoOn` — see `fromAur` above.
-    nixmsg.archPackages = lib.unique (map (a: a.packageName)
-      (lib.filter (a: a.channel == "repo" || (a.channel == "aur" && !(fromAur a))) resolved));
+    nixmsg.archPackages = lib.unique (
+      map (a: a.packageName) (
+        lib.filter (a: a.channel == "repo" || (a.channel == "aur" && !(fromAur a))) resolved
+      )
+    );
     nixmsg.aurPackages = lib.unique (map (a: a.packageName) (lib.filter fromAur resolved));
     # `flatpakref` travels with the id and remote for the same reason they travel together at all:
     # it is a property of where this app really lives, and a consumer that had to look it up
     # separately would be reconstructing the catalogue. Null for anything on Flathub — a
     # `.flatpakrepo` url already carries its own signing key, so no per-app ref is needed.
-    nixmsg.flatpakApps = lib.unique (map
-      (a: {
+    nixmsg.flatpakApps = lib.unique (
+      map (a: {
         id = a.packageName;
         remoteName = if a.flatpakRemote == null then flathubRemote.name else a.flatpakRemote.name;
         remoteUrl = if a.flatpakRemote == null then flathubRemote.url else a.flatpakRemote.url;
         flatpakref = if a.flatpakRemote == null then null else (a.flatpakRemote.flatpakref or null);
-      })
-      (lib.filter (a: a.channel == "flatpak") resolved));
+      }) (lib.filter (a: a.channel == "flatpak") resolved)
+    );
 
-    nixmsg.nixosPackages =
-      lib.unique (map (a: a.nixpkgs) (lib.filter (a: a.channel != "flatpak" && a.nixpkgs != null) resolved));
-    nixmsg.unavailableOnNixos =
-      lib.unique (map (a: a.name) (lib.filter (a: a.channel != "flatpak" && a.nixpkgs == null) resolved));
+    nixmsg.nixosPackages = lib.unique (
+      map (a: a.nixpkgs) (lib.filter (a: a.channel != "flatpak" && a.nixpkgs != null) resolved)
+    );
+    nixmsg.unavailableOnNixos = lib.unique (
+      map (a: a.name) (lib.filter (a: a.channel != "flatpak" && a.nixpkgs == null) resolved)
+    );
 
     nixmsg.appIds = lib.listToAttrs (map (a: lib.nameValuePair a.name a.appId) resolved);
     # A name in workspacePin.apps/autostart that isn't also enabled is caught by the assertions
     # above with a clear message — these two just skip it rather than crash on a missing/null
     # lookup, so that clear message is what actually surfaces instead of a raw eval error racing
     # it (nothing guarantees assertions are forced before these are, under a bare `evalModules`).
-    nixmsg.pinnedAppIds = lib.filter (x: x != null) (map (n: cfg.appIds.${n} or null) cfg.workspacePin.apps);
+    nixmsg.pinnedAppIds = lib.filter (x: x != null) (
+      map (n: cfg.appIds.${n} or null) cfg.workspacePin.apps
+    );
 
     # a.binary, NEVER a.packageName, for the non-flatpak branch — a.packageName is the PACKAGE
     # name (repo/aur), not necessarily the executable name; see lib/catalogue.nix's own `binary`
     # field comment and modules/home.nix's identical fix (telegram: package "telegram-desktop",
     # real binary "Telegram") for the live proof this mirrors.
-    nixmsg.startupCommands =
-      lib.filter (x: x != null)
-        (map
-          (n:
-            let a = lib.findFirst (r: r.name == n) null resolved;
-            in if a == null then null
-            else if a.channel == "flatpak" then "flatpak run ${a.packageName}" else a.binary
-          )
-          cfg.autostart);
+    nixmsg.startupCommands = lib.filter (x: x != null) (
+      map (
+        n:
+        let
+          a = lib.findFirst (r: r.name == n) null resolved;
+        in
+        if a == null then
+          null
+        else if a.channel == "flatpak" then
+          "flatpak run ${a.packageName}"
+        else
+          a.binary
+      ) cfg.autostart
+    );
   };
 }

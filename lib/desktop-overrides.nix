@@ -61,7 +61,10 @@ in
     # Electron into ~/.config/discord/ and execs it — no flags-file support, argv is the only
     # reliable injection point. Bundles its own (often lagging) Electron version, so the
     # ELECTRON_OZONE_PLATFORM_HINT env var alone isn't guaranteed to be honored either.
-    waylandFlags = [ "--ozone-platform=wayland" secretStoreFlag ];
+    waylandFlags = [
+      "--ozone-platform=wayland"
+      secretStoreFlag
+    ];
   };
 
   signal = {
@@ -75,7 +78,11 @@ in
     categories = "Network;InstantMessaging;";
     mimeType = "x-scheme-handler/sgnl;x-scheme-handler/signalcaptcha;";
     # Confirmed does not read a flags file (signalapp/Signal-Desktop#5955).
-    waylandFlags = [ "--ozone-platform-hint=auto" "--use-tray-icon" secretStoreFlag ];
+    waylandFlags = [
+      "--ozone-platform-hint=auto"
+      "--use-tray-icon"
+      secretStoreFlag
+    ];
   };
 
   element = {
@@ -91,7 +98,10 @@ in
     # ⚠ Element's native-Wayland mode has open, acknowledged upstream bugs (element-desktop#728:
     # transparent window at startup, white screen joining Jitsi calls). Enabling this is a real
     # tradeoff, not a guaranteed clean win — test after activating.
-    waylandFlags = [ "--ozone-platform=wayland" secretStoreFlag ];
+    waylandFlags = [
+      "--ozone-platform=wayland"
+      secretStoreFlag
+    ];
   };
 
   teams = {

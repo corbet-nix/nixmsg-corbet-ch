@@ -54,11 +54,17 @@
     adopt = true;
 
     helperImage = "registry.example.com/example-org/example-tools:0.0.0@sha256:1111111111111111111111111111111111111111111111111111111111111111";
-    database = { host = "example-engine"; port = 5432; };
+    database = {
+      host = "example-engine";
+      port = 5432;
+    };
 
     state.data = {
       hostPath = "/example/state/chat";
-      owner = { uid = 4243; gid = 4243; };
+      owner = {
+        uid = 4243;
+        gid = 4243;
+      };
     };
 
     # The names the live pod holds, and the path its helper mounts the tree at. None of the three is

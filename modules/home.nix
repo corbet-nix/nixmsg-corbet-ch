@@ -34,7 +34,8 @@ let
   # --user-data-dir when this app's data is being relocated (an ordinary Electron flag, not
   # Wayland-specific — every Electron app honors it, so no per-app research was needed for this
   # part the way the Wayland flags needed per-app verification).
-  overrideFlags = name:
+  overrideFlags =
+    name:
     let
       entry = desktopOverrides.${name};
       ov = cfg.desktopOverride.${name};
@@ -46,10 +47,13 @@ let
   # Resolve a launch command for `autostart` — reuses an enabled override's binary+flags so an
   # autostarted app gets the same Wayland/data-dir treatment as its shadowed .desktop entry,
   # rather than the two mechanisms silently disagreeing about how the app should be launched.
-  launchCommand = name:
+  launchCommand =
+    name:
     if overrideEnabled name then
-      let entry = desktopOverrides.${name};
-      in lib.concatStringsSep " " ([ entry.binary ] ++ overrideFlags name)
+      let
+        entry = desktopOverrides.${name};
+      in
+      lib.concatStringsSep " " ([ entry.binary ] ++ overrideFlags name)
     else
       let
         entry = catalogue.${name};
@@ -69,24 +73,29 @@ let
   # vary by requested channel the way `packageName` does — a future entry populating both with
   # genuinely different binaries would need this to become per-channel.
 
-  mkDesktopFileText = name:
+  mkDesktopFileText =
+    name:
     let
       entry = desktopOverrides.${name};
-      execLine = lib.concatStringsSep " " ([ entry.binary ] ++ overrideFlags name ++ [ entry.argsSuffix ]);
+      execLine = lib.concatStringsSep " " (
+        [ entry.binary ] ++ overrideFlags name ++ [ entry.argsSuffix ]
+      );
     in
-    lib.concatStringsSep "\n" (lib.filter (l: l != null) [
-      "[Desktop Entry]"
-      "Type=Application"
-      "Name=${entry.name}"
-      "Comment=${entry.comment}"
-      (if entry ? genericName then "GenericName=${entry.genericName}" else null)
-      "Exec=${execLine}"
-      "Icon=${entry.icon}"
-      "Terminal=false"
-      "Categories=${entry.categories}"
-      "MimeType=${entry.mimeType}"
-      "" # trailing newline
-    ]);
+    lib.concatStringsSep "\n" (
+      lib.filter (l: l != null) [
+        "[Desktop Entry]"
+        "Type=Application"
+        "Name=${entry.name}"
+        "Comment=${entry.comment}"
+        (if entry ? genericName then "GenericName=${entry.genericName}" else null)
+        "Exec=${execLine}"
+        "Icon=${entry.icon}"
+        "Terminal=false"
+        "Categories=${entry.categories}"
+        "MimeType=${entry.mimeType}"
+        "" # trailing newline
+      ]
+    );
 in
 {
   # NO nixdesktop INPUT, deliberately — same reasoning as nixdev's own flake.nix: pinning a
@@ -102,11 +111,16 @@ in
     };
 
     channel = lib.mkOption {
-      type = lib.types.attrsOf (lib.types.enum [ "repo" "aur" "flatpak" ]);
+      type = lib.types.attrsOf (
+        lib.types.enum [
+          "repo"
+          "aur"
+          "flatpak"
+        ]
+      );
       default = { };
       description = "Per-app channel, mirroring the system-plane choice — only matters for the launch command (flatpak apps launch via `flatpak run`, everything else by binary name).";
     };
-
 
     # ── Relocating an app's data out of $HOME ──────────────────────────────────────────────────
     #
@@ -204,7 +218,9 @@ in
 
     # ── Per-app runtime tuning ────────────────────────────────────────────────────────────────
     desktopOverride = lib.genAttrs overrideNames (name: {
-      enable = lib.mkEnableOption "a shadowing ~/.local/share/applications/${desktopOverrides.${name}.filename} for ${desktopOverrides.${name}.name}";
+      enable = lib.mkEnableOption "a shadowing ~/.local/share/applications/${
+        desktopOverrides.${name}.filename
+      } for ${desktopOverrides.${name}.name}";
       dataDir = lib.mkOption {
         type = lib.types.nullOr lib.types.str;
         default = null;
@@ -228,9 +244,18 @@ in
 
     teamsConfig = {
       enable = lib.mkEnableOption "declarative ~/.config/teams-for-linux/config.json generation";
-      trayIconEnabled = lib.mkOption { type = lib.types.bool; default = true; };
-      minimizeOnClose = lib.mkOption { type = lib.types.bool; default = true; };
-      closeAppOnCross = lib.mkOption { type = lib.types.bool; default = false; };
+      trayIconEnabled = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+      };
+      minimizeOnClose = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+      };
+      closeAppOnCross = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+      };
       maxCacheSizeMB = lib.mkOption {
         type = lib.types.nullOr lib.types.int;
         default = 600;
@@ -243,13 +268,19 @@ in
     # throwIf rather than an `assertions` entry: this module is evaluated standalone by the
     # checks, where the module system carrying `assertions` is not composed, and a guard that
     # only fires inside a full home-manager evaluation is a guard that the tests cannot see.
-    home.file = lib.throwIf (cfg.relocate != [ ] && cfg.relocateTo == null)
-      "nixmsg.home.relocate names apps but nixmsg.home.relocateTo is null -- there is nowhere to point their data at."
-      (lib.listToAttrs (map
-        (n: lib.nameValuePair catalogue.${n}.dataPath {
-          source = config.lib.file.mkOutOfStoreSymlink "${cfg.relocateTo}/${n}";
-        })
-        cfg.relocate));
+    home.file =
+      lib.throwIf (cfg.relocate != [ ] && cfg.relocateTo == null)
+        "nixmsg.home.relocate names apps but nixmsg.home.relocateTo is null -- there is nowhere to point their data at."
+        (
+          lib.listToAttrs (
+            map (
+              n:
+              lib.nameValuePair catalogue.${n}.dataPath {
+                source = config.lib.file.mkOutOfStoreSymlink "${cfg.relocateTo}/${n}";
+              }
+            ) cfg.relocate
+          )
+        );
 
     nixmsg.home.startupCommands = map launchCommand cfg.autostart;
     nixmsg.home.pinnedAppIds = map (n: catalogue.${n}.appId) cfg.workspacePin.apps;
@@ -257,30 +288,35 @@ in
     # `or null` + filter, unlike `pinnedAppIds` above: `x11Class` is present only on the entries
     # whose window genuinely comes through XWayland, so a missing field is the NORMAL case here
     # rather than a catalogue gap worth failing on.
-    nixmsg.home.pinnedX11Classes = lib.filter (c: c != null)
-      (map (n: catalogue.${n}.x11Class or null) cfg.workspacePin.apps);
+    nixmsg.home.pinnedX11Classes = lib.filter (c: c != null) (
+      map (n: catalogue.${n}.x11Class or null) cfg.workspacePin.apps
+    );
 
-    xdg.dataFile = lib.mapAttrs'
-      (name: _: lib.nameValuePair
-        "applications/${desktopOverrides.${name}.filename}"
-        { text = mkDesktopFileText name; })
-      (lib.filterAttrs (name: _: overrideEnabled name) desktopOverrides);
+    xdg.dataFile = lib.mapAttrs' (
+      name: _:
+      lib.nameValuePair "applications/${desktopOverrides.${name}.filename}" {
+        text = mkDesktopFileText name;
+      }
+    ) (lib.filterAttrs (name: _: overrideEnabled name) desktopOverrides);
 
     xdg.configFile = lib.mkMerge [
       (lib.mkIf cfg.electronWaylandHint {
         "environment.d/electron-wayland.conf".text = "ELECTRON_OZONE_PLATFORM_HINT=auto\n";
       })
       (lib.mkIf cfg.teamsConfig.enable {
-        "teams-for-linux/config.json".text = builtins.toJSON ({
-          trayIconEnabled = cfg.teamsConfig.trayIconEnabled;
-          minimizeOnClose = cfg.teamsConfig.minimizeOnClose;
-          closeAppOnCross = cfg.teamsConfig.closeAppOnCross;
-        } // lib.optionalAttrs (cfg.teamsConfig.maxCacheSizeMB != null) {
-          cacheManagement = {
-            enabled = true;
-            maxCacheSizeMB = cfg.teamsConfig.maxCacheSizeMB;
-          };
-        });
+        "teams-for-linux/config.json".text = builtins.toJSON (
+          {
+            trayIconEnabled = cfg.teamsConfig.trayIconEnabled;
+            minimizeOnClose = cfg.teamsConfig.minimizeOnClose;
+            closeAppOnCross = cfg.teamsConfig.closeAppOnCross;
+          }
+          // lib.optionalAttrs (cfg.teamsConfig.maxCacheSizeMB != null) {
+            cacheManagement = {
+              enabled = true;
+              maxCacheSizeMB = cfg.teamsConfig.maxCacheSizeMB;
+            };
+          }
+        );
       })
     ];
   };

@@ -30,7 +30,13 @@
     };
   };
 
-  outputs = { self, nixpkgs, nixidy, nixk3s }:
+  outputs =
+    {
+      self,
+      nixpkgs,
+      nixidy,
+      nixk3s,
+    }:
     let
       # x86_64-linux only, and narrow ON PURPOSE. The cluster checks each build a real nixidy
       # environment, so a declared platform that cannot be built is a platform `nix flake check`
@@ -74,7 +80,8 @@
       lib.catalogue = import ./lib/catalogue.nix { };
       lib.servers = (import ./lib/servers.nix { }).servers;
 
-      checks = forAllSystems (system:
+      checks = forAllSystems (
+        system:
         let
           pkgs = pkgsFor system;
 
@@ -83,7 +90,8 @@
           # commands resolving to a binary rather than a package name).
           hostPlane = import ./checks { inherit pkgs; };
         in
-        hostPlane // {
+        hostPlane
+        // {
           # The cluster module's own resolution and every guard it makes, in BOTH directions: an
           # empty surface renders nothing, a declared one resolves, and each refusal gets a
           # declaration that must be refused.
@@ -115,8 +123,9 @@
             clusterModule = self.nixidyModules.nixmsg;
             values = ./examples/adopted/values.nix;
           };
-        });
+        }
+      );
 
-      formatter = forAllSystems (system: (pkgsFor system).nixpkgs-fmt);
+      formatter = forAllSystems (system: (pkgsFor system).nixfmt-rfc-style);
     };
 }

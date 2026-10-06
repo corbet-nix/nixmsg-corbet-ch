@@ -41,19 +41,27 @@ let
   # trip it.
   systemSurfaceStub = { lib, ... }: {
     options = {
-      systemd.services = lib.mkOption { type = lib.types.attrsOf lib.types.attrs; default = { }; };
-      assertions = lib.mkOption { type = lib.types.listOf lib.types.attrs; default = [ ]; };
+      systemd.services = lib.mkOption {
+        type = lib.types.attrsOf lib.types.attrs;
+        default = { };
+      };
+      assertions = lib.mkOption {
+        type = lib.types.listOf lib.types.attrs;
+        default = [ ];
+      };
     };
   };
 
-  evalMod = extraConfig: (lib.evalModules {
-    modules = [
-      systemSurfaceStub
-      { _module.args.pkgs = pkgs; }
-      ../modules/nixmsg.nix
-      extraConfig
-    ];
-  }).config;
+  evalMod =
+    extraConfig:
+    (lib.evalModules {
+      modules = [
+        systemSurfaceStub
+        { _module.args.pkgs = pkgs; }
+        ../modules/nixmsg.nix
+        extraConfig
+      ];
+    }).config;
 
   check = name: ok: detail: { inherit name ok detail; };
 
@@ -63,48 +71,79 @@ let
   # why it gets its own eval helper rather than reusing evalMod).
   homeSurfaceStub = { lib, ... }: {
     options = {
-      xdg.dataFile = lib.mkOption { type = lib.types.attrsOf lib.types.attrs; default = { }; };
-      xdg.configFile = lib.mkOption { type = lib.types.attrsOf lib.types.attrs; default = { }; };
-      home.file = lib.mkOption { type = lib.types.attrsOf lib.types.attrs; default = { }; };
+      xdg.dataFile = lib.mkOption {
+        type = lib.types.attrsOf lib.types.attrs;
+        default = { };
+      };
+      xdg.configFile = lib.mkOption {
+        type = lib.types.attrsOf lib.types.attrs;
+        default = { };
+      };
+      home.file = lib.mkOption {
+        type = lib.types.attrsOf lib.types.attrs;
+        default = { };
+      };
       # `relocate` renders through home-manager's own mkOutOfStoreSymlink, which lives on
       # `config.lib.file` rather than in nixpkgs' lib. Stubbing it to the identity keeps the
       # rendered target readable as a plain path in the assertions below, so a check can state
       # the exact link target instead of matching a store path it cannot predict.
-      lib = lib.mkOption { type = lib.types.attrs; default = { file.mkOutOfStoreSymlink = p: p; }; };
+      lib = lib.mkOption {
+        type = lib.types.attrs;
+        default = {
+          file.mkOutOfStoreSymlink = p: p;
+        };
+      };
     };
   };
 
-  evalHomeMod = extraConfig: (lib.evalModules {
-    modules = [
-      homeSurfaceStub
-      ../modules/home.nix
-      extraConfig
-    ];
-  }).config;
+  evalHomeMod =
+    extraConfig:
+    (lib.evalModules {
+      modules = [
+        homeSurfaceStub
+        ../modules/home.nix
+        extraConfig
+      ];
+    }).config;
 
   # ── Fixture 1: ONLY a non-Flathub app declared (threema, pinned to its flatpak channel -- its
   # auto-resolution default is "aur", so channel has to be named explicitly to exercise this path).
   cfgThreemaOnly = evalMod {
-    nixmsg.apps.threema = { enable = true; channel = "flatpak"; };
+    nixmsg.apps.threema = {
+      enable = true;
+      channel = "flatpak";
+    };
   };
 
   # ── Fixture 2: ONLY a genuine Flathub app declared -- the unaffected case this fix must not
   # regress.
   cfgFlathubOnly = evalMod {
-    nixmsg.apps.discord = { enable = true; channel = "flatpak"; };
+    nixmsg.apps.discord = {
+      enable = true;
+      channel = "flatpak";
+    };
   };
 
   # ── Fixture 3: BOTH together -- the case that actually motivated this fix (a real host wanting
   # Threema's linked session alongside an ordinary Flathub app).
   cfgMixed = evalMod {
-    nixmsg.apps.threema = { enable = true; channel = "flatpak"; };
-    nixmsg.apps.discord = { enable = true; channel = "flatpak"; };
+    nixmsg.apps.threema = {
+      enable = true;
+      channel = "flatpak";
+    };
+    nixmsg.apps.discord = {
+      enable = true;
+      channel = "flatpak";
+    };
   };
 
   # ── Fixture 4: no flatpak-channel app declared at all -- the oneshot must stay a clean no-op,
   # same contract `lib.mkIf (apps != [ ])` already promised for the old `ids` list.
   cfgNoFlatpak = evalMod {
-    nixmsg.apps.discord = { enable = true; channel = "repo"; };
+    nixmsg.apps.discord = {
+      enable = true;
+      channel = "repo";
+    };
   };
 
   # ── Fixture 5: telegram autostart, system-plane (modules/nixmsg.nix) -- telegram's real
@@ -124,7 +163,10 @@ let
   };
 
   cfgRelocate = evalHomeMod {
-    nixmsg.home.relocate = [ "telegram" "threema" ];
+    nixmsg.home.relocate = [
+      "telegram"
+      "threema"
+    ];
     nixmsg.home.relocateTo = "/example/msg";
   };
 
@@ -148,7 +190,10 @@ let
   # so a consumer that reads only `pinnedAppIds` silently never matches the XWayland window --
   # which is exactly the live bug that put this fixture here.
   cfgXwaylandPinHome = evalHomeMod {
-    nixmsg.home.workspacePin.apps = [ "whatsapp" "mumble" ];
+    nixmsg.home.workspacePin.apps = [
+      "whatsapp"
+      "mumble"
+    ];
   };
 
   # ── Fixture 8: teams on both `nixmsg.distro` answers (added 2026-08-07 alongside `archRepoOn`)
@@ -172,7 +217,10 @@ let
   # that lifts teams -- proves the lift is scoped to the entry that names it, not a blanket "aur
   # channel on a cachyos host always means repo" rule.
   cfgThreemaCachyos = evalMod {
-    nixmsg.apps.threema = { enable = true; channel = "aur"; };
+    nixmsg.apps.threema = {
+      enable = true;
+      channel = "aur";
+    };
     nixmsg.distro = "cachyos";
   };
 
@@ -182,12 +230,14 @@ let
     #    neither of them) ──
     {
       name = "relocate/telegram-links-its-real-data-path";
-      ok = (cfgRelocate.home.file.".local/share/TelegramDesktop" or null) != null
+      ok =
+        (cfgRelocate.home.file.".local/share/TelegramDesktop" or null) != null
         && cfgRelocate.home.file.".local/share/TelegramDesktop".source == "/example/msg/telegram";
     }
     {
       name = "relocate/threema-flatpak-path-is-relocated-too";
-      ok = (cfgRelocate.home.file.".var/app/ch.threema.threema-desktop" or null) != null
+      ok =
+        (cfgRelocate.home.file.".var/app/ch.threema.threema-desktop" or null) != null
         && cfgRelocate.home.file.".var/app/ch.threema.threema-desktop".source == "/example/msg/threema";
     }
     {
@@ -196,31 +246,45 @@ let
     }
 
     # ── nixmsg.flatpakApps carries id + remote TOGETHER, not just a bare id list ──
-    (check "flatpakApps/threema-carries-its-own-remote"
-      (cfgThreemaOnly.nixmsg.flatpakApps == [
-        { id = "ch.threema.threema-desktop"; remoteName = "threema-desktop"; remoteUrl = "https://releases.threema.ch/flatpak/threema-desktop/"; flatpakref = "https://releases.threema.ch/flatpak/threema-desktop/ch.threema.threema-desktop.flatpakref"; }
-      ])
-      "got: ${builtins.toJSON cfgThreemaOnly.nixmsg.flatpakApps}")
+    (check "flatpakApps/threema-carries-its-own-remote" (
+      cfgThreemaOnly.nixmsg.flatpakApps == [
+        {
+          id = "ch.threema.threema-desktop";
+          remoteName = "threema-desktop";
+          remoteUrl = "https://releases.threema.ch/flatpak/threema-desktop/";
+          flatpakref = "https://releases.threema.ch/flatpak/threema-desktop/ch.threema.threema-desktop.flatpakref";
+        }
+      ]
+    ) "got: ${builtins.toJSON cfgThreemaOnly.nixmsg.flatpakApps}")
 
     # The ref is not decoration: threema's remoteUrl is a bare ostree repo carrying no signing
     # key, so an installer given only the url produces a remote whose summary cannot be verified.
-    (check "flatpakApps/a-non-flatpakrepo-remote-carries-its-flatpakref"
-      (let a = builtins.head cfgThreemaOnly.nixmsg.flatpakApps; in
-        a.flatpakref != null && !(lib.hasSuffix ".flatpakrepo" a.remoteUrl))
-      "got: ${builtins.toJSON cfgThreemaOnly.nixmsg.flatpakApps}")
+    (check "flatpakApps/a-non-flatpakrepo-remote-carries-its-flatpakref" (
+      let
+        a = builtins.head cfgThreemaOnly.nixmsg.flatpakApps;
+      in
+      a.flatpakref != null && !(lib.hasSuffix ".flatpakrepo" a.remoteUrl)
+    ) "got: ${builtins.toJSON cfgThreemaOnly.nixmsg.flatpakApps}")
 
-    (check "flatpakApps/discord-defaults-to-flathub"
-      (cfgFlathubOnly.nixmsg.flatpakApps == [
-        { id = "com.discordapp.Discord"; remoteName = "flathub"; remoteUrl = "https://flathub.org/repo/flathub.flatpakrepo"; flatpakref = null; }
-      ])
-      "got: ${builtins.toJSON cfgFlathubOnly.nixmsg.flatpakApps}")
+    (check "flatpakApps/discord-defaults-to-flathub" (
+      cfgFlathubOnly.nixmsg.flatpakApps == [
+        {
+          id = "com.discordapp.Discord";
+          remoteName = "flathub";
+          remoteUrl = "https://flathub.org/repo/flathub.flatpakrepo";
+          flatpakref = null;
+        }
+      ]
+    ) "got: ${builtins.toJSON cfgFlathubOnly.nixmsg.flatpakApps}")
 
     # The other direction: a Flathub app needs no ref, because a .flatpakrepo url already carries
     # the key. A catalogue that emitted one for everything would be inventing URLs.
-    (check "flatpakApps/a-flatpakrepo-remote-needs-no-ref"
-      (let a = builtins.head cfgFlathubOnly.nixmsg.flatpakApps; in
-        a.flatpakref == null && lib.hasSuffix ".flatpakrepo" a.remoteUrl)
-      "got: ${builtins.toJSON cfgFlathubOnly.nixmsg.flatpakApps}")
+    (check "flatpakApps/a-flatpakrepo-remote-needs-no-ref" (
+      let
+        a = builtins.head cfgFlathubOnly.nixmsg.flatpakApps;
+      in
+      a.flatpakref == null && lib.hasSuffix ".flatpakrepo" a.remoteUrl
+    ) "got: ${builtins.toJSON cfgFlathubOnly.nixmsg.flatpakApps}")
 
     # ── mixed selection: each app still carries ITS OWN remote, never the other's ──
     # The crossed-remote failure is nixflat's to prevent at install time, and its own suite proves
@@ -228,79 +292,93 @@ let
     # a Flathub app and a non-Flathub one must not collapse to one remote for both, which is the
     # shape a bare-id list (or a remote resolved once per host rather than once per app) would
     # have produced.
-    (check "flatpakApps/mixed-selection-keeps-each-app-on-its-own-remote"
-      (cfgMixed.nixmsg.flatpakApps == [
-        { id = "com.discordapp.Discord"; remoteName = "flathub"; remoteUrl = "https://flathub.org/repo/flathub.flatpakrepo"; flatpakref = null; }
-        { id = "ch.threema.threema-desktop"; remoteName = "threema-desktop"; remoteUrl = "https://releases.threema.ch/flatpak/threema-desktop/"; flatpakref = "https://releases.threema.ch/flatpak/threema-desktop/ch.threema.threema-desktop.flatpakref"; }
-      ])
-      "got: ${builtins.toJSON cfgMixed.nixmsg.flatpakApps}")
+    (check "flatpakApps/mixed-selection-keeps-each-app-on-its-own-remote" (
+      cfgMixed.nixmsg.flatpakApps == [
+        {
+          id = "com.discordapp.Discord";
+          remoteName = "flathub";
+          remoteUrl = "https://flathub.org/repo/flathub.flatpakrepo";
+          flatpakref = null;
+        }
+        {
+          id = "ch.threema.threema-desktop";
+          remoteName = "threema-desktop";
+          remoteUrl = "https://releases.threema.ch/flatpak/threema-desktop/";
+          flatpakref = "https://releases.threema.ch/flatpak/threema-desktop/ch.threema.threema-desktop.flatpakref";
+        }
+      ]
+    ) "got: ${builtins.toJSON cfgMixed.nixmsg.flatpakApps}")
 
     # ── no flatpak-channel app declared: the output is empty, not a bare Flathub default ──
     # nixflat renders no unit at all for an empty list (its own `empty/unit-absent`), so this is
     # the whole of what nixmsg must guarantee for that case.
-    (check "flatpakApps/empty-when-nothing-uses-the-flatpak-channel"
-      (cfgNoFlatpak.nixmsg.flatpakApps == [ ])
-      "got: ${builtins.toJSON cfgNoFlatpak.nixmsg.flatpakApps}")
+    (check "flatpakApps/empty-when-nothing-uses-the-flatpak-channel" (
+      cfgNoFlatpak.nixmsg.flatpakApps == [ ]
+    ) "got: ${builtins.toJSON cfgNoFlatpak.nixmsg.flatpakApps}")
 
     # ── autostart launch command uses the real binary, never the package name (system-plane) ──
-    (check "startupCommands/system-plane-uses-binary-not-package-name"
-      (cfgAutostartTelegramSystem.nixmsg.startupCommands == [ "Telegram" ])
-      "got: ${builtins.toJSON cfgAutostartTelegramSystem.nixmsg.startupCommands}")
+    (check "startupCommands/system-plane-uses-binary-not-package-name" (
+      cfgAutostartTelegramSystem.nixmsg.startupCommands == [ "Telegram" ]
+    ) "got: ${builtins.toJSON cfgAutostartTelegramSystem.nixmsg.startupCommands}")
 
-    (check "startupCommands/system-plane-does-not-fall-back-to-package-name"
-      (!(builtins.elem "telegram-desktop" cfgAutostartTelegramSystem.nixmsg.startupCommands))
-      "got: ${builtins.toJSON cfgAutostartTelegramSystem.nixmsg.startupCommands}")
+    (check "startupCommands/system-plane-does-not-fall-back-to-package-name" (
+      !(builtins.elem "telegram-desktop" cfgAutostartTelegramSystem.nixmsg.startupCommands)
+    ) "got: ${builtins.toJSON cfgAutostartTelegramSystem.nixmsg.startupCommands}")
 
     # ── same property, home-manager plane -- the launchCommand path autostart actually uses ──
-    (check "startupCommands/home-plane-uses-binary-not-package-name"
-      (cfgAutostartTelegramHome.nixmsg.home.startupCommands == [ "Telegram" ])
-      "got: ${builtins.toJSON cfgAutostartTelegramHome.nixmsg.home.startupCommands}")
+    (check "startupCommands/home-plane-uses-binary-not-package-name" (
+      cfgAutostartTelegramHome.nixmsg.home.startupCommands == [ "Telegram" ]
+    ) "got: ${builtins.toJSON cfgAutostartTelegramHome.nixmsg.home.startupCommands}")
 
-    (check "startupCommands/home-plane-does-not-fall-back-to-package-name"
-      (!(builtins.elem "telegram-desktop" cfgAutostartTelegramHome.nixmsg.home.startupCommands))
-      "got: ${builtins.toJSON cfgAutostartTelegramHome.nixmsg.home.startupCommands}")
+    (check "startupCommands/home-plane-does-not-fall-back-to-package-name" (
+      !(builtins.elem "telegram-desktop" cfgAutostartTelegramHome.nixmsg.home.startupCommands)
+    ) "got: ${builtins.toJSON cfgAutostartTelegramHome.nixmsg.home.startupCommands}")
 
     # ── mumble: new-entry non-vacuity, both planes ──
-    (check "mumble/system-plane-archPackages-includes-the-repo-package"
-      (cfgMumbleSystem.nixmsg.archPackages == [ "mumble" ])
-      "got: ${builtins.toJSON cfgMumbleSystem.nixmsg.archPackages}")
+    (check "mumble/system-plane-archPackages-includes-the-repo-package" (
+      cfgMumbleSystem.nixmsg.archPackages == [ "mumble" ]
+    ) "got: ${builtins.toJSON cfgMumbleSystem.nixmsg.archPackages}")
 
-    (check "mumble/system-plane-aurPackages-stays-empty"
-      (cfgMumbleSystem.nixmsg.aurPackages == [ ])
-      "mumble has no AUR channel -- got: ${builtins.toJSON cfgMumbleSystem.nixmsg.aurPackages}")
+    (check "mumble/system-plane-aurPackages-stays-empty" (
+      cfgMumbleSystem.nixmsg.aurPackages == [ ]
+    ) "mumble has no AUR channel -- got: ${builtins.toJSON cfgMumbleSystem.nixmsg.aurPackages}")
 
-    (check "mumble/system-plane-autostart-uses-the-real-binary-not-mumble-overlay"
-      (cfgMumbleSystem.nixmsg.startupCommands == [ "mumble" ])
-      "got: ${builtins.toJSON cfgMumbleSystem.nixmsg.startupCommands}")
+    (check "mumble/system-plane-autostart-uses-the-real-binary-not-mumble-overlay" (
+      cfgMumbleSystem.nixmsg.startupCommands == [ "mumble" ]
+    ) "got: ${builtins.toJSON cfgMumbleSystem.nixmsg.startupCommands}")
 
-    (check "mumble/system-plane-workspace-pin-resolves-to-the-live-verified-app-id"
-      (cfgMumbleSystem.nixmsg.pinnedAppIds == [ "info.mumble.Mumble" ])
-      "got: ${builtins.toJSON cfgMumbleSystem.nixmsg.pinnedAppIds}")
+    (check "mumble/system-plane-workspace-pin-resolves-to-the-live-verified-app-id" (
+      cfgMumbleSystem.nixmsg.pinnedAppIds == [ "info.mumble.Mumble" ]
+    ) "got: ${builtins.toJSON cfgMumbleSystem.nixmsg.pinnedAppIds}")
 
-    (check "mumble/home-plane-autostart-uses-the-real-binary"
-      (cfgMumbleHome.nixmsg.home.startupCommands == [ "mumble" ])
-      "got: ${builtins.toJSON cfgMumbleHome.nixmsg.home.startupCommands}")
+    (check "mumble/home-plane-autostart-uses-the-real-binary" (
+      cfgMumbleHome.nixmsg.home.startupCommands == [ "mumble" ]
+    ) "got: ${builtins.toJSON cfgMumbleHome.nixmsg.home.startupCommands}")
 
-    (check "mumble/home-plane-workspace-pin-resolves-to-the-live-verified-app-id"
-      (cfgMumbleHome.nixmsg.home.pinnedAppIds == [ "info.mumble.Mumble" ])
-      "got: ${builtins.toJSON cfgMumbleHome.nixmsg.home.pinnedAppIds}")
+    (check "mumble/home-plane-workspace-pin-resolves-to-the-live-verified-app-id" (
+      cfgMumbleHome.nixmsg.home.pinnedAppIds == [ "info.mumble.Mumble" ]
+    ) "got: ${builtins.toJSON cfgMumbleHome.nixmsg.home.pinnedAppIds}")
 
     # ── XWayland pins land on their OWN list (added after a live miss) ─────────────────────────
     # The regression these three guard: whatsapp's window is XWayland and has NO app_id at all, so
     # it can only ever be matched on WM_CLASS. If its class leaked into `pinnedAppIds`, a consumer
     # would emit `assign [app_id="^ZapZap$"]`, which matches nothing; if it were absent from both
     # lists, the app would simply never be pinned. Both failures are silent at build time.
-    (check "xwayland-pin/class-does-not-leak-into-pinnedAppIds"
-      (cfgXwaylandPinHome.nixmsg.home.pinnedAppIds == [ "com.rtosta.zapzap" "info.mumble.Mumble" ])
-      "got: ${builtins.toJSON cfgXwaylandPinHome.nixmsg.home.pinnedAppIds}")
+    (check "xwayland-pin/class-does-not-leak-into-pinnedAppIds" (
+      cfgXwaylandPinHome.nixmsg.home.pinnedAppIds == [
+        "com.rtosta.zapzap"
+        "info.mumble.Mumble"
+      ]
+    ) "got: ${builtins.toJSON cfgXwaylandPinHome.nixmsg.home.pinnedAppIds}")
 
     (check "xwayland-pin/only-the-xwayland-app-appears-in-pinnedX11Classes"
       (cfgXwaylandPinHome.nixmsg.home.pinnedX11Classes == [ "ZapZap" ])
-      "a Wayland-native app must NOT gain a class entry -- got: ${builtins.toJSON cfgXwaylandPinHome.nixmsg.home.pinnedX11Classes}")
+      "a Wayland-native app must NOT gain a class entry -- got: ${builtins.toJSON cfgXwaylandPinHome.nixmsg.home.pinnedX11Classes}"
+    )
 
-    (check "xwayland-pin/a-pin-with-no-xwayland-app-yields-an-empty-class-list"
-      (cfgMumbleHome.nixmsg.home.pinnedX11Classes == [ ])
-      "got: ${builtins.toJSON cfgMumbleHome.nixmsg.home.pinnedX11Classes}")
+    (check "xwayland-pin/a-pin-with-no-xwayland-app-yields-an-empty-class-list" (
+      cfgMumbleHome.nixmsg.home.pinnedX11Classes == [ ]
+    ) "got: ${builtins.toJSON cfgMumbleHome.nixmsg.home.pinnedX11Classes}")
 
     # ── archRepoOn/distro (added 2026-08-07): teams-for-linux resolves via `pacman -Si` on a
     #    CachyOS host's OWN repo, is in NO upstream Arch repository, and IS in the AUR -- the
@@ -308,24 +386,32 @@ let
     #    split is a property of the catalogue entry AND the host, so a check that only ever
     #    evaluated one distro would leave half the resolution untested ──
     (check "teams/is-aur-on-plain-arch-the-safe-floor-since-upstream-arch-packages-it-nowhere"
-      (cfgTeamsArch.nixmsg.aurPackages == [ "teams-for-linux" ]
-        && cfgTeamsArch.nixmsg.archPackages == [ ])
-      "got aurPackages=${builtins.toJSON cfgTeamsArch.nixmsg.aurPackages} archPackages=${builtins.toJSON cfgTeamsArch.nixmsg.archPackages}")
+      (
+        cfgTeamsArch.nixmsg.aurPackages == [ "teams-for-linux" ] && cfgTeamsArch.nixmsg.archPackages == [ ]
+      )
+      "got aurPackages=${builtins.toJSON cfgTeamsArch.nixmsg.aurPackages} archPackages=${builtins.toJSON cfgTeamsArch.nixmsg.archPackages}"
+    )
 
     (check "teams/moves-to-the-pacman-list-on-a-distro-whose-own-repository-carries-it"
-      (cfgTeamsCachyos.nixmsg.archPackages == [ "teams-for-linux" ]
-        && cfgTeamsCachyos.nixmsg.aurPackages == [ ])
-      "got archPackages=${builtins.toJSON cfgTeamsCachyos.nixmsg.archPackages} aurPackages=${builtins.toJSON cfgTeamsCachyos.nixmsg.aurPackages}")
+      (
+        cfgTeamsCachyos.nixmsg.archPackages == [ "teams-for-linux" ]
+        && cfgTeamsCachyos.nixmsg.aurPackages == [ ]
+      )
+      "got archPackages=${builtins.toJSON cfgTeamsCachyos.nixmsg.archPackages} aurPackages=${builtins.toJSON cfgTeamsCachyos.nixmsg.aurPackages}"
+    )
 
-    (check "teams/the-default-distro-is-the-recoverable-one-a-host-that-declares-nothing-gets-the-aur"
-      (cfgTeamsDefaultDistro.nixmsg.aurPackages == [ "teams-for-linux" ]
-        && cfgTeamsDefaultDistro.nixmsg.archPackages == [ ])
-      "got: ${builtins.toJSON cfgTeamsDefaultDistro.nixmsg}")
+    (check "teams/the-default-distro-is-the-recoverable-one-a-host-that-declares-nothing-gets-the-aur" (
+      cfgTeamsDefaultDistro.nixmsg.aurPackages == [ "teams-for-linux" ]
+      && cfgTeamsDefaultDistro.nixmsg.archPackages == [ ]
+    ) "got: ${builtins.toJSON cfgTeamsDefaultDistro.nixmsg}")
 
     (check "teams/archRepoOn-is-scoped-to-the-entry-that-names-it-not-every-aur-app-on-that-distro"
-      (cfgThreemaCachyos.nixmsg.aurPackages == [ "threema-desktop" ]
-        && cfgThreemaCachyos.nixmsg.archPackages == [ ])
-      "threema-desktop carries no archRepoOn -- got aurPackages=${builtins.toJSON cfgThreemaCachyos.nixmsg.aurPackages} archPackages=${builtins.toJSON cfgThreemaCachyos.nixmsg.archPackages}")
+      (
+        cfgThreemaCachyos.nixmsg.aurPackages == [ "threema-desktop" ]
+        && cfgThreemaCachyos.nixmsg.archPackages == [ ]
+      )
+      "threema-desktop carries no archRepoOn -- got aurPackages=${builtins.toJSON cfgThreemaCachyos.nixmsg.aurPackages} archPackages=${builtins.toJSON cfgThreemaCachyos.nixmsg.archPackages}"
+    )
   ];
 
   failed = builtins.filter (r: !r.ok) results;
@@ -333,21 +419,18 @@ let
   report = lib.concatMapStringsSep "\n" (r: "  - ${r.name}: ${r.detail}") failed;
 
   eval-checks =
-    if failed != [ ]
-    then
+    if failed != [ ] then
       throw ''
         nixmsg eval-checks FAILED (${toString (builtins.length failed)}/${toString (builtins.length results)}):
         ${report}
       ''
     else
-    # Depending on `passedCount` forces `results` (and every `check` assertion above), so the
-    # checks genuinely run under `nix flake check` rather than merely being defined.
-      pkgs.runCommand "nixmsg-eval-checks"
-        { passedCount = toString (builtins.length results); }
-        ''
-          echo "all $passedCount nixmsg eval checks passed"
-          touch $out
-        '';
+      # Depending on `passedCount` forces `results` (and every `check` assertion above), so the
+      # checks genuinely run under `nix flake check` rather than merely being defined.
+      pkgs.runCommand "nixmsg-eval-checks" { passedCount = toString (builtins.length results); } ''
+        echo "all $passedCount nixmsg eval checks passed"
+        touch $out
+      '';
 in
 {
   inherit eval-checks;

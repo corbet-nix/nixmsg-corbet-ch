@@ -28,7 +28,10 @@
 
   # The role the second workload names. Which number a role IS belongs to whatever governs the
   # fleet's identities; this is a stand-in so the render has something to resolve.
-  nixk3s.appPlatform.identities.example-homeserver = { uid = 4242; gid = 4242; };
+  nixk3s.appPlatform.identities.example-homeserver = {
+    uid = 4242;
+    gid = 4242;
+  };
 
   # Writes one tree in six views, so it may not roll. Backs it on a node path and answers the
   # ownership question the catalogue asks — without which the module refuses the declaration rather
@@ -44,11 +47,17 @@
     slot = 40;
 
     helperImage = "registry.example.com/example-org/example-tools:0.0.0@sha256:1111111111111111111111111111111111111111111111111111111111111111";
-    database = { host = "example-database"; port = 5432; };
+    database = {
+      host = "example-database";
+      port = 5432;
+    };
 
     state.data = {
       hostPath = "/example/state/team-chat";
-      owner = { uid = 4243; gid = 4243; };
+      owner = {
+        uid = 4243;
+        gid = 4243;
+      };
     };
 
     secrets.example-team-chat-env.envFrom = true;
