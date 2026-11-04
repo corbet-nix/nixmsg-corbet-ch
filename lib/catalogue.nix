@@ -486,6 +486,30 @@
     appId = "zoom";
   };
 
+  slack = {
+    # WORK chat, not a personal messenger (the infra launcher files it under the `biz` row with
+    # Teams and Zoom). Slack ships Linux only as its own .deb, so no official Arch repository
+    # carries it; AUR `slack-desktop` (4.53.276 at the time of writing, confirmed installed on a
+    # live Arch host 2026-11-04) repackages that vendor package without compiling anything.
+    repo = null;
+    aur = "slack-desktop";
+    # pacman -Ql slack-desktop | grep /usr/bin/ -> /usr/bin/slack, confirmed on a live Arch host.
+    binary = "slack";
+    # nixpkgs' unfree `slack`, the vendor package as well.
+    nixpkgs = "slack";
+    flatpak = "com.slack.Slack";
+    # Confirmed live against `flatpak remote-info flathub com.slack.Slack`, 2026-11-04.
+    flatpakRemote = null;
+    dataPath = ".config/Slack";
+    # UNVERIFIED until a window has been measured in `scrollmsg -t get_tree`: the shipped
+    # .desktop file declares `StartupWMClass=Slack` (the X11 field, see the header) and the
+    # Electron package is named `slack-desktop`. Electron picks `slack` as the Wayland app-id
+    # from the binary name, and an XWayland window advertises WM_CLASS `Slack`; both are declared
+    # (appId and x11Class) so a workspace pin matches whichever way the window maps.
+    appId = "slack";
+    x11Class = "Slack";
+  };
+
   mumble = {
     # VOICE, NOT CHAT — the one entry here that is not a messaging client. Kept in this catalogue
     # anyway because the operator's own definition for this table is by USE, not by protocol:
