@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "generator": "ccid render v1",
-  "tool_revision": "bd9aff07073185fb0a3503bab331aedefb6d8fd2",
-  "manifest_sha256": "bad52de485ca704c6b7628ac1f7656b0995b63c984e1bf83e4eb49e60120f629",
+  "tool_revision": "",
+  "manifest_sha256": "c92c8b80d992c3b48420fae49dce0e5b52cea2eaace271dbc418cf0a9b593afb",
   "jobs": {
     "verify": {
       "job": "verify",
@@ -21,7 +21,8 @@
       "runs_on": "heavy",
       "events": [
         "manual"
-      ]
+      ],
+      "archive_inputs": true
     }
   }
 }
