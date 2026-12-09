@@ -1,150 +1,332 @@
 # nixmsg
 
-Messaging, both ends of it: the messenger apps — Discord, Telegram, Teams, Threema, Signal,
-WhatsApp, Element, Zoom, Mumble — declared per host instead of hand-installed and forgotten, and
-the servers they talk to declared into a cluster instead of hand-written as YAML.
+Messaging, both ends of it. On the host, `nixmsg` declares which messenger clients are installed,
+which start with the session and which workspace they belong to. In the cluster, it declares which
+messaging servers run and translates that declaration into the `nixk3s` app grammar. The two
+planes are independent: the host module never renders a Kubernetes object, and the cluster module
+never installs a client.
 
-The two planes are independent. Take the host half and never render a manifest; take the cluster
-half and never install a client. They live together because they are one subject seen from its two
-ends, and because a fact about a Matrix homeserver is not a fact about a Matrix client.
+`nixmsg` is one repository in a family of independently usable `nix*` repositories, each owning one concern of
+a NixOS fleet. It takes `nixidy` and `nixk3s` as flake inputs (the renderer and the app grammar the
+cluster module defines into) and no sibling repository currently takes `nixmsg` as an input.
 
-## What this is — the host plane
+## Flake outputs
 
-A platform-neutral catalogue (`lib/catalogue.nix`) naming each app's package identity on every
-real distribution channel it actually has: an official Arch repo package, an AUR package, a
-Flatpak, and a nixpkgs attribute. A selection resolves to a package NAME per channel, never a
-role — "signal" is not "an encrypted messenger you might swap for another," it is the thing that
-was asked for by name. Three backends consume it:
+| Output | Value |
+|---|---|
+| `nixosModules.nixmsg` | `modules/nixmsg.nix` — platform-neutral options and computed lists |
+| `nixosModules.default`, `nixosModules.install` | `modules/nixos.nix` — NixOS backend |
+| `systemManagerModules.nixmsg`, `systemManagerModules.default` | `modules/nixmsg.nix` |
+| `homeManagerModules.default`, `homeManagerModules.home` | `modules/home.nix` |
+| `nixidyModules.nixmsg`, `nixidyModules.default` | `modules/cluster.nix` built with the `nixk3s` consumer factory |
+| `lib.catalogue` | `lib/catalogue.nix` — the client catalogue |
+| `lib.servers` | the `servers` attribute of `lib/servers.nix` — the server catalogue |
+| `checks.x86_64-linux.eval-checks` | host-plane eval checks |
+| `checks.x86_64-linux.cluster-eval` | cluster-module resolution and refusal checks |
+| `checks.x86_64-linux.cluster-render` | rendered-manifest checks for the greenfield example |
+| `checks.x86_64-linux.cluster-adopted` | rendered-manifest checks for the adopted example |
+| `formatter.x86_64-linux` | `nixfmt-rfc-style` |
 
-- **`modules/nixos.nix`** — installs via `environment.systemPackages`.
-- **`modules/nixmsg.nix` itself, on system-manager** — publishes `nixmsg.archPackages` /
-  `nixmsg.aurPackages` for the host's own pacman reconciler. There is no separate Arch backend:
-  this module has no installer of its own on Arch (same as nixdev), so once the Flatpak installer
-  moved out there was nothing platform-specific left for one to hold.
-- **`modules/home.nix`** — home-manager: autostart commands and workspace-pin app-ids, both
-  compositor-agnostic. Autostart feeds `nixdesktop.startup`'s existing self-splicing contract;
-  workspace-pin only resolves app-ids, never compositor syntax — writing the actual window rule
-  stays the consuming compositor module's job.
+Only `x86_64-linux` is declared. The host modules take `pkgs`, `config` and `lib` from the
+evaluation that composes them; this flake's inputs are used by the checks and formatter only.
 
-## Why three channels, not two
+## The client catalogue
 
-Several of these apps have no official-repo or even AUR-native build at all (Teams, WhatsApp), and
-one (Threema) has a real case for keeping an already-linked Flatpak identity rather than switching
-builds — messenger accounts are usually tied to an interactive link/login step (a QR scan, a phone
-code) that no package manager can redo for you, so an operator who already has a working linked
-session gets to say so per host:
+`lib/catalogue.nix` holds one entry per client: `discord`, `telegram`, `signal`, `element`, `teams`,
+`threema`, `whatsapp`, `zoom`, `slack` and `mumble`. Each entry carries:
+
+| Field | Meaning |
+|---|---|
+| `repo` | Official Arch repository package name, or `null` |
+| `aur` | AUR package name, or `null` |
+| `flatpak` | Flatpak application ID, or `null` |
+| `flatpakRemote` | `null` for Flathub, otherwise an attribute set naming the remote (`name`, `url`, optional `flatpakref`) |
+| `archRepoOn` | Arch derivatives whose own repository carries an otherwise-AUR-only name |
+| `nixpkgs` | nixpkgs attribute name, or `null` |
+| `binary` | Executable name on `$PATH` for the repo/AUR channels |
+| `dataPath` | The app's data directory, relative to `$HOME` |
+| `appId` | Wayland app-id of the running window |
+| `x11Class` | X11 `WM_CLASS`, present only for apps whose window maps through XWayland |
+
+A selected app resolves to a package name per channel, in preference order `repo` > `aur` >
+`flatpak`, unless `channel` pins one. The catalogue is data only; it installs nothing.
+
+## Options
+
+### `nixmsg` — `modules/nixmsg.nix`
+
+`nixmsg.apps.<app>` exists for each catalogue name listed above.
+
+| Option | Type | Default | Purpose |
+|---|---|---|---|
+| `nixmsg.apps.<app>.enable` | boolean | `false` | Whether this app is selected on the host |
+| `nixmsg.apps.<app>.channel` | `null` or one of `"repo"`, `"aur"`, `"flatpak"` | `null` | Pins the install channel; `null` auto-resolves in `repo` > `aur` > `flatpak` order |
+| `nixmsg.distro` | one of `"arch"`, `"cachyos"` | `"arch"` | Which Arch-family distribution the host runs; read only for `archRepoOn` resolution |
+| `nixmsg.autostart` | list of catalogue names | `[]` | Enabled apps to start at session start |
+| `nixmsg.workspacePin.workspace` | `null` or string | `null` | Named workspace to pin `workspacePin.apps` to |
+| `nixmsg.workspacePin.apps` | list of catalogue names | `[]` | Enabled apps to pin to that workspace |
+| `nixmsg.resolved` | list of attribute sets (read-only, internal) | — | Resolved catalogue entries for every enabled app |
+| `nixmsg.archPackages` | list of strings (read-only) | — | Repo-channel package names, plus AUR-channel apps whose `archRepoOn` names `nixmsg.distro` |
+| `nixmsg.aurPackages` | list of strings (read-only) | — | AUR-channel package names not claimed by `archPackages` |
+| `nixmsg.flatpakApps` | list of attribute sets (read-only) | — | Flatpak-channel apps as `{ id, remoteName, remoteUrl, flatpakref }` |
+| `nixmsg.nixosPackages` | list of strings (read-only, internal) | — | nixpkgs attribute names for non-Flatpak apps |
+| `nixmsg.unavailableOnNixos` | list of strings (read-only) | — | Enabled non-Flatpak apps with no nixpkgs attribute |
+| `nixmsg.appIds` | attribute set of strings (read-only) | — | App name to Wayland app-id for every enabled app |
+| `nixmsg.pinnedAppIds` | list of strings (read-only) | — | App-ids for `workspacePin.apps` |
+| `nixmsg.startupCommands` | list of strings (read-only, internal) | — | Launch commands for `autostart` |
+
+Naming an app in `nixmsg.autostart` or `nixmsg.workspacePin.apps` that is not also enabled is an
+assertion failure.
+
+### `nixmsg.home` — `modules/home.nix`
+
+Home-manager is a separate evaluation plane, so this module has its own `autostart` and
+`workspacePin` selections rather than reading the system-plane options.
+
+| Option | Type | Default | Purpose |
+|---|---|---|---|
+| `nixmsg.home.autostart` | list of catalogue names | `[]` | Apps to launch at session start |
+| `nixmsg.home.channel` | attribute set of `"repo"`, `"aur"`, `"flatpak"` | `{}` | Per-app channel override used to choose the launch command |
+| `nixmsg.home.relocate` | list of catalogue names | `[]` | Apps whose data directory is reached through a symlink to `relocateTo` |
+| `nixmsg.home.relocateTo` | `null` or string | `null` | Directory holding relocated app data (example: `/data/msg`) |
+| `nixmsg.home.workspacePin.workspace` | `null` or string | `null` | Named workspace to pin `workspacePin.apps` to |
+| `nixmsg.home.workspacePin.apps` | list of catalogue names | `[]` | Apps to pin to that workspace |
+| `nixmsg.home.startupCommands` | list of strings (read-only) | — | Launch commands for `autostart` |
+| `nixmsg.home.pinnedAppIds` | list of strings (read-only) | — | Wayland app-ids for `workspacePin.apps` |
+| `nixmsg.home.pinnedX11Classes` | list of strings (read-only) | — | X11 `WM_CLASS` values for pinned apps that map through XWayland |
+| `nixmsg.home.desktopOverride.<app>.enable` | boolean | `false` | Whether to shadow the system `.desktop` file for that app |
+| `nixmsg.home.desktopOverride.<app>.dataDir` | `null` or string | `null` | Appended as `--user-data-dir=<path>`; Electron apps only |
+| `nixmsg.home.electronWaylandHint` | boolean | `true` | Writes `~/.config/environment.d/electron-wayland.conf` with `ELECTRON_OZONE_PLATFORM_HINT=auto` |
+| `nixmsg.home.teamsConfig.enable` | boolean | `false` | Whether to write `~/.config/teams-for-linux/config.json` |
+| `nixmsg.home.teamsConfig.trayIconEnabled` | boolean | `true` | `trayIconEnabled` in that config |
+| `nixmsg.home.teamsConfig.minimizeOnClose` | boolean | `true` | `minimizeOnClose` in that config |
+| `nixmsg.home.teamsConfig.closeAppOnCross` | boolean | `false` | `closeAppOnCross` in that config |
+| `nixmsg.home.teamsConfig.maxCacheSizeMB` | `null` or integer | `600` | Cache cap; `null` disables the cap |
+
+`nixmsg.home.desktopOverride.<app>` exists for the four catalogue entries that have override data:
+`discord`, `signal`, `element` and `teams`.
+
+### `nixmsg.servers` — `modules/cluster.nix`
+
+`nixmsg.servers` is an attribute set keyed by a name of your choosing. `app` selects an entry from
+`lib/servers.nix`; the available values are `mattermost` and `tuwunel`.
+
+| Option | Type | Default | Purpose |
+|---|---|---|---|
+| `nixmsg.servers.<name>.app` | one of `"mattermost"`, `"tuwunel"` | required | Which catalogued server this workload is |
+| `nixmsg.servers.<name>.version` | string | required | Version used as the image tag |
+| `nixmsg.servers.<name>.enable` | boolean | `true` | Whether to render the workload |
+| `nixmsg.servers.<name>.namespace` | string | required | Namespace the workload lands in |
+| `nixmsg.servers.<name>.createNamespace` | boolean | `false` | Whether this workload anchors its namespace |
+| `nixmsg.servers.<name>.project` | string | `nixmsg.clusterPlatform.project` | Delivery project the Application belongs to |
+| `nixmsg.servers.<name>.slot` | `null` or unsigned integer | `null` | Position in the fleet's identity space |
+| `nixmsg.servers.<name>.exposure` | one of `"internal"`, `"nb"`, `"public"` | `"internal"` | Reachability class |
+| `nixmsg.servers.<name>.scaling` | one of `"always"`, `"scale-to-zero"` | `"always"` | Whether the workload may idle |
+| `nixmsg.servers.<name>.adopt` | boolean | `false` | Render the Application with server-side apply and diff for pre-existing objects |
+| `nixmsg.servers.<name>.identity` | `null` or string | `null` | Role name the workload runs as |
+| `nixmsg.servers.<name>.helperImage` | `null` or string | `null` | Image used for preparation and database-wait steps |
+| `nixmsg.servers.<name>.database` | `null` or `{ host, port }` | `null` | External SQL engine, for servers that do not run one |
+| `nixmsg.servers.<name>.database.host` | string | required within `database` | DNS name of the engine |
+| `nixmsg.servers.<name>.database.port` | port | required within `database` | Port the engine accepts connections on |
+| `nixmsg.servers.<name>.state.<dir>.claim` | `null` or string | `null` | Existing PersistentVolumeClaim, by name |
+| `nixmsg.servers.<name>.state.<dir>.hostPath` | `null` or string | `null` | Directory on the node |
+| `nixmsg.servers.<name>.state.<dir>.secret` | `null` or string | `null` | Existing Secret, by name, for a projected credential |
+| `nixmsg.servers.<name>.state.<dir>.key` | `null` or string | `null` | Key of that Secret to project |
+| `nixmsg.servers.<name>.state.<dir>.owner.uid` | unsigned integer | required within `owner` | Numeric user id that must own the tree |
+| `nixmsg.servers.<name>.state.<dir>.owner.gid` | unsigned integer | required within `owner` | Numeric group id that must own the tree |
+| `nixmsg.servers.<name>.state.<dir>.path` | `null` or string | `null` | Where a projected credential lands inside the container |
+| `nixmsg.servers.<name>.state.<dir>.volumeName` | `null` or string | `null` | Volume name to keep, for adopted objects |
+| `nixmsg.servers.<name>.secrets.<name>.secret` | `null` or string | `null` | The Secret's own name; defaults to the local key |
+| `nixmsg.servers.<name>.secrets.<name>.envFrom` | boolean | `false` | Load every key of the Secret into the environment |
+| `nixmsg.servers.<name>.secrets.<name>.env` | attribute set of strings | `{}` | Individual keys bound to variables |
+| `nixmsg.servers.<name>.env` | attribute set of strings | `{}` | Extra environment, merged over the catalogue's |
+| `nixmsg.servers.<name>.args` | list of strings | `[]` | Arguments appended to the catalogue's |
+| `nixmsg.servers.<name>.prestart.prepare.<dir>.name` | string | `"prepare-<dir>"` | Name of the ownership-fix init container |
+| `nixmsg.servers.<name>.prestart.prepare.<dir>.mountPath` | string | `"/state"` | Where the helper mounts the tree while fixing ownership |
+| `nixmsg.servers.<name>.prestart.databaseWait.name` | string | `"wait-for-database"` | Name of the database-wait init container |
+| `nixmsg.servers.<name>.prestart.databaseWait.notice` | string without whitespace | `"waiting-for-database"` | Word echoed on each wait attempt |
+| `nixmsg.servers.<name>.probeBudget.initialDelaySeconds` | `null` or unsigned integer | `null` | Overrides the catalogue's initial delay |
+| `nixmsg.servers.<name>.probeBudget.periodSeconds` | `null` or positive integer | `null` | Overrides the catalogue's probe interval |
+| `nixmsg.servers.<name>.probeBudget.failureThreshold` | `null` or positive integer | `null` | Overrides the catalogue's tolerated failures |
+| `nixmsg.servers.<name>.probeBudget.timeoutSeconds` | `null` or positive integer | `null` | Overrides the catalogue's per-probe timeout |
+| `nixmsg.servers.<name>.resources.cpuRequest` | `null` or quantity string | `null` | CPU request |
+| `nixmsg.servers.<name>.resources.memoryRequest` | `null` or quantity string | `null` | Memory request |
+| `nixmsg.servers.<name>.resources.cpuLimit` | `null` or quantity string | `null` | CPU limit |
+| `nixmsg.servers.<name>.resources.memoryLimit` | `null` or quantity string | `null` | Memory limit |
+| `nixmsg.servers.<name>.image` | `null` or string | `null` | Whole image reference, overriding repository and version |
+
+The `nixk3s` consumer factory also declares `nixmsg.clusterPlatform.project` (whose default this
+repository sets to `"chat"`) and `nixmsg.clusterPlatform.origin`.
+
+## Usage
+
+### NixOS host
 
 ```nix
-nixmsg.apps.threema.enable = true;
-nixmsg.apps.threema.channel = "flatpak"; # keep the existing linked session; default would be AUR
+{
+  inputs.nixmsg.url = "git+https://git.corbet.ch/corbet-nix/nixmsg-corbet-ch.git?allRefs=1";
+
+  outputs = { nixpkgs, nixmsg, ... }: {
+    nixosConfigurations.host-a = nixpkgs.lib.nixosSystem {
+      modules = [
+        nixmsg.nixosModules.default
+        {
+          nixmsg.apps.signal.enable = true;
+          nixmsg.apps.teams.enable = true;
+          nixmsg.autostart = [ "signal" ];
+          nixmsg.workspacePin = {
+            workspace = "msg";
+            apps = [ "signal" ];
+          };
+        }
+      ];
+    };
+  };
+}
 ```
 
-Left unset, `channel` auto-resolves to the best available channel (repo > aur > flatpak).
+On Arch-family hosts using system-manager, import `nixmsg.systemManagerModules.default` and hand
+the published lists to the host's reconciler:
 
-## What this does not own
+```nix
+nixarch.packages.pacman = config.nixmsg.archPackages;
+nixarch.packages.aur = config.nixmsg.aurPackages;
+```
 
-- **Compositor window-rule / workspace-pin syntax.** `nixscroll`/`nixniri` translate resolved
-  intent into their own config language — this module only computes *which* app-ids belong in
-  such a rule.
-- **The interactive account-linking step itself.** No package manager can automate a QR scan or a
-  phone-number code. What this module can do: keep an app's data directory in a stable, backed-up
-  location so a rebuilt host doesn't force a re-link, and get out of the way of Secret-Service
-  keyring integration (oo7) for the apps that use it.
+Flatpak apps are not installed by this repository. `nixmsg.flatpakApps` is inert until a consumer
+passes it to an installer such as nixflat:
+
+```nix
+nixflat.apps = config.nixmsg.flatpakApps ++ config.nixoffice.flatpakApps;
+```
+
+### Home-manager
+
+```nix
+{
+  imports = [ nixmsg.homeManagerModules.default ];
+
+  nixmsg.home.autostart = [ "telegram" ];
+  nixmsg.home.workspacePin = {
+    workspace = "msg";
+    apps = [ "telegram" ];
+  };
+  nixmsg.home.desktopOverride.signal.enable = true;
+
+  # The consumer wires the resolved commands into the session startup contract.
+  nixdesktop.startup = config.nixmsg.home.startupCommands;
+}
+```
+
+### Cluster
+
+The cluster module defines into `nixk3s.apps`, so both the app grammar and the module must be
+composed into the nixidy environment.
+
+```nix
+nixidy.lib.mkEnv {
+  inherit pkgs;
+  modules = [
+    nixk3s.nixidyModules.apps
+    nixmsg.nixidyModules.default
+    {
+      nixidy.target.repository = "https://example.org/example-org/example-gitops.git";
+      nixidy.target.branch = "main";
+
+      nixmsg.servers.chat = {
+        app = "mattermost";
+        version = "10.0.0";
+        namespace = "chat";
+        createNamespace = true;
+        exposure = "public";
+
+        helperImage = "registry.example.org/example-tools@sha256:0000000000000000000000000000000000000000000000000000000000000000";
+        database = { host = "example-database"; port = 5432; };
+        state.data = {
+          hostPath = "/srv/chat";
+          owner = { uid = 2000; gid = 2000; };
+        };
+        secrets.chat-env.envFrom = true;
+
+        resources = {
+          cpuRequest = "200m";
+          memoryRequest = "512Mi";
+          memoryLimit = "2Gi";
+        };
+        probeBudget.failureThreshold = 24;
+      };
+    }
+  ];
+}
+```
+
+The module refuses, at evaluation time, a declaration that backs a directory the catalogue does not
+list, leaves a listed directory unbacked, backs durable state with a Secret (or a projected
+credential with a node path), omits a database the server needs, sets a required environment
+variable nowhere, gives a probe budget to a server the catalogue does not probe, or sets
+`scaling = "scale-to-zero"` on a server that may not idle.
+
+## Integration with sibling repositories
+
+`nixmsg` takes two family inputs in `flake.nix`:
+
+| Input | Role |
+|---|---|
+| `nixk3s` | Provides the `nixk3s.apps` grammar and the `mkConsumerModule` factory used by `modules/cluster.nix`, and `nixk3s.nixidyModules.apps` for the checks |
+| `nixidy` | The renderer the cluster checks evaluate against |
+
+`nixpkgs` is also an input, used by the checks and formatter only.
+
+No sibling `nix*` repository lists `nixmsg` as a flake input. Integration happens in the consumer's
+configuration, which imports this flake's module outputs or reads its computed lists:
+
+| Repository | Connection |
+|---|---|
+| nixarch | Consumer assigns `nixmsg.archPackages` and `nixmsg.aurPackages` to its pacman/AUR package options |
+| nixflat | Consumer concatenates `nixmsg.flatpakApps` into `nixflat.apps` |
+| nixdesktop | Consumer assigns `nixmsg.home.startupCommands` to `nixdesktop.startup` |
+| nixk3s | Flake input; the cluster module defines workloads into `nixk3s.apps` |
+| nixdev | Same catalogue-and-resolve pattern for CLI tooling; no code dependency |
+| nixscroll | The consumer writes the resolved `pinnedAppIds`/`pinnedX11Classes` into its own window rules |
+
+This repository declares no flake input on nixarch, nixflat, nixdesktop, nixscroll or nixdev.
 
 ## Repository layout
 
 | Path | Purpose |
 |---|---|
-| `flake.nix` | Flake entry point: `nixosModules`/`systemManagerModules`/`homeManagerModules` outputs, `lib.catalogue`. |
-| `lib/catalogue.nix` | The app catalogue: one entry per app, with its repo/aur/flatpak/nixpkgs identity and Wayland app-id. |
-| `modules/nixmsg.nix` | Platform-neutral options + channel resolution. |
-| `modules/nixos.nix` | The NixOS backend. There is no Arch one — see above. |
-| `modules/home.nix` | Home-manager: autostart + workspace-pin. |
-| `lib/servers.nix` | The server catalogue: what each cluster-side server IS — ports, the directories it writes, whether it runs its own database, how patient a probe must be. |
-| `modules/cluster.nix` | The cluster translator: declares into the `nixk3s` app grammar and renders no Kubernetes object of its own. |
-| `examples/all/values.nix` | A complete invented declaration of both servers, greenfield: every name is the catalogue's and every number is its default. |
-| `examples/adopted/values.nix` | The same two servers declared against objects that ALREADY exist — every live name kept, every number this cluster's. The surface that decides whether the vocabulary can be adopted without a rollout. |
-| `checks/` | `nix flake check` — eval-time proof of `flatpakApps` and the autostart commands, plus the cluster module's guards, the manifests they produce, and the adopted surface reproducing an object that already exists. |
+| `flake.nix` | Outputs and flake inputs |
+| `modules/nixmsg.nix` | Host-plane options, channel resolution and computed package lists |
+| `modules/nixos.nix` | NixOS backend: installs `nixmsg.nixosPackages` via `environment.systemPackages` |
+| `modules/home.nix` | Home-manager: autostart, workspace pins, data relocation, `.desktop` overrides |
+| `modules/cluster.nix` | Cluster translator built with the nixk3s consumer factory |
+| `lib/catalogue.nix` | Client catalogue |
+| `lib/servers.nix` | Server catalogue |
+| `lib/desktop-overrides.nix` | `.desktop` entry data for the apps that need an override |
+| `checks/default.nix` | Host-plane eval checks (`eval-checks`) |
+| `checks/cluster-eval.nix` | Cluster resolution and refusal checks |
+| `checks/cluster-render.nix` | Rendered-manifest checks for `examples/all` |
+| `checks/cluster-adopted.nix` | Rendered-manifest checks for `examples/adopted` |
+| `examples/all/values.nix` | Greenfield declaration of both servers |
+| `examples/adopted/values.nix` | The same two servers re-declared against existing objects |
+| `experiments/` | Open-question ledger and `validate-nixpkgs-names.nix` |
+| `.ci/` | CI check selection and the shared cached runner |
 
-## The cluster plane
+## Checks and tests
 
-`lib/servers.nix` catalogues the messaging SERVERS: Mattermost (team chat) and Tuwunel (a Matrix
-homeserver). It holds only what is true of that software wherever anyone runs it — the ports, the
-directories it writes and what kind of thing may back each one, whether it runs its own database,
-how long a cold start may take before a probe calls it a failure. No address, no node, no
-namespace, no uid and no secret appears anywhere in it; those are one deployment's facts and arrive
-from a declaration.
+The repository's tests are the flake's `checks` output, built by `nix flake check` on
+`x86_64-linux`.
 
-`modules/cluster.nix` translates a declaration into the [nixk3s](https://github.com/corbet-nix/nixk3s-corbet-ch)
-app grammar, which is what actually renders the Argo CD Application, Namespace, Deployment and
-Service. This repository renders no Kubernetes object of its own; what it adds is the knowledge the
-grammar cannot have.
+| Check | What it verifies |
+|---|---|
+| `eval-checks` | Evaluates `modules/nixmsg.nix` and `modules/home.nix` with stubbed platform surfaces. Asserts that `flatpakApps` carries per-app remote data (Threema's own remote and `flatpakref` versus Flathub's), that an empty selection yields an empty list, that autostart commands use the real binary rather than the package name, that mumble resolves through both planes, that XWayland classes stay out of `pinnedAppIds`, and that `archRepoOn` moves `teams` between `archPackages` and `aurPackages` per `nixmsg.distro` |
+| `cluster-eval` | Builds nixidy environments through the real `nixk3s.apps` grammar and checks both directions: the example surface renders, an empty surface renders nothing, catalogue values reach the app, and each documented guard refuses its own malformed declaration with the expected message. Also checks catalogue self-consistency and that unknown servers, missing versions and missing namespaces are type/required-option errors |
+| `cluster-render` | Renders `examples/all/values.nix` and reads the manifests back with `yq`: ports, `Recreate` strategy, one replica, six mounts from one volume, `Directory` host-path type, single-key Secret projection, derived path variable, init-container order, probe values, empty resources, ClusterIP Services, and no adoption options |
+| `cluster-adopted` | Renders `examples/adopted/values.nix` and verifies that adoption produces server-side apply and diff, that init-container names, helper mount path, wait notice, volume name and projected path survive, that resources and probe budgets land, and that nothing leaks into the server that answered nothing |
 
-```nix
-nixmsg.servers.chat = {
-  app = "mattermost";
-  version = "10.0.0";
-  namespace = "chat";
-  createNamespace = true;
-  exposure = "public";
-
-  helperImage = "busybox@sha256:...";        # runs the ownership fix and the database wait
-  database = { host = "postgres"; port = 5432; };
-  state.data = { hostPath = "/srv/chat"; owner = { uid = 2000; gid = 2000; }; };
-  secrets.chat-env.envFrom = true;
-
-  resources = { cpuRequest = "200m"; memoryRequest = "512Mi"; memoryLimit = "2Gi"; };
-  probeBudget.failureThreshold = 24;         # the catalogue's endpoint, this disk's patience
-};
-```
-
-### The six things only a deployment can answer
-
-Each of these looks at first like something a catalogue ought to know, and none of them is. They
-exist because a workload that already runs has to be re-declarable in this vocabulary **without the
-manifest moving** — both servers here declare durable state, which forces `Recreate`, so a changed
-pod template is not a refactor but a stop-then-start: an outage for team chat, dropped inbound
-federation for a homeserver.
-
-| Term | What it answers | Why it is not knowledge |
-|---|---|---|
-| `resources.{cpu,memory}{Request,Limit}` | one cluster's share of a node | the same software is correctly sized at very different numbers on different hardware. Four named scalars, not a quantity map: nothing catalogued here burns a GPU, so nothing here can ask for one |
-| `probeBudget.*` | how patient the probe is | the catalogue decides the probe's SHAPE — which endpoint, which port, whether to probe at all — and the budget is a fact about a disk. A budget given to a server the catalogue probes not at all is refused rather than promoted into a probe |
-| `state.<name>.path` | where a projected credential lands | the software's requirement is that ONE named variable carry the file's path, not that the path be any particular string. The module renders that variable FROM the mount, so the location is written down exactly once |
-| `state.<name>.volumeName`, `prestart.*.name` | what things are CALLED in a live pod | a volume name and a container name are part of the pod template rather than labels on it |
-| `prestart.prepare.<name>.mountPath`, `prestart.databaseWait.notice` | what the helper steps do inside their own image | the helper image is the deployment's choice, so the path it mounts the tree at and the line it prints while waiting are the deployment's too |
-| `adopt` | whether these objects are already THERE | whether an object exists is that cluster's history, not a property of the software: the same server is adopted on the cluster that has run it for years and created fresh on the one standing up beside it. Set, the Application is rendered with server-side apply and diff, so Argo compares against what the API server holds rather than against a client-side reconstruction of it |
-
-WHETHER each of those happens at all still belongs to the catalogue: that a tree must be prepared,
-that an engine must be waited for, that a credential arrives as a file, that this server is probed.
-A declaration renames and retunes; it cannot add a step the catalogue did not ask for, and naming
-one for a directory the catalogue does not prepare is an eval error.
-
-The guards are the point. Backing a directory the server does not write, or leaving one it does
-write unbacked, is an eval error. So is backing durable history with a Secret, or a projected
-credential with a node path. So is omitting the database a server cannot start without, or the
-environment variable it can never change afterwards. And so is telling any of them to idle: messaging
-is a push medium, so a scaled-to-zero server does not delay the message that would have woken it, it
-drops it — the catalogue records that as a property of the software and the module refuses on it.
-
-## Platform support
-
-**NixOS:** Full — repo/nixpkgs-resolvable apps via `environment.systemPackages`, flatpak-channel
-apps via the shared oneshot.
-
-**Arch / CachyOS (via system-manager):** Publishes package-name lists for a host's own reconciler
-(e.g. `nixarch.packages.pacman = config.nixmsg.archPackages;`), plus the same Flatpak oneshot.
-
-## Related projects
-
-Part of the same independently-usable NixOS module family:
-[nixdev](https://github.com/corbet-nix/nixdev-corbet-ch) (the same catalogue-and-resolve
-pattern, for CLI tooling), [nixarch](https://github.com/corbet-nix/nixarch-corbet-ch) (the Arch
-package reconciler this module's Arch backend feeds), [nixdesktop](https://github.com/corbet-nix/nixdesktop-corbet-ch)
-(the session/startup contract `modules/home.nix` writes into), and
-[nixpush](https://github.com/corbet-nix/nixpush-corbet-ch) (provider-agnostic notification
-*sending* — a different problem: nixpush delivers alerts you generate, nixmsg installs the clients
-you read other people's messages in).
+CI selects these through `.ci/ccid.toml`. The `verify` job runs the `native` and `list` checks on
+pushes to the default branch and on pull requests; the `heavy` job runs `all-systems` on manual
+dispatch only. Both are executed by `.ci/run-cached.sh` through the shared ccid runner.
 
 ## Licence
 
