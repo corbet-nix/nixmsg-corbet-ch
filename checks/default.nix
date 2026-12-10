@@ -83,6 +83,10 @@ let
         type = lib.types.attrsOf lib.types.attrs;
         default = { };
       };
+      home.homeDirectory = lib.mkOption {
+        type = lib.types.str;
+        default = "/example";
+      };
       home.activation = lib.mkOption {
         type = lib.types.attrsOf lib.types.attrs;
         default = { };
@@ -182,6 +186,31 @@ let
       "telegram"
     ];
     nixmsg.home.relocateTo = "/example/msg";
+  };
+
+  # Client configuration, with the app relocated and not: the same declaration has to land in a
+  # real directory either way (never inside the symlink a relocated app's state directory is).
+  elementClientConfig = {
+    default_server_config."m.homeserver".base_url = "https://matrix.example.org";
+    sso_redirect_options.immediate = true;
+  };
+
+  cfgClientConfigRelocated = evalHomeMod {
+    nixmsg.home.relocate = [ "element" ];
+    nixmsg.home.relocateTo = "/example/msg";
+    nixmsg.home.clientConfig.element = elementClientConfig;
+  };
+
+  cfgClientConfigPlain = evalHomeMod {
+    nixmsg.home.clientConfig.element = elementClientConfig;
+  };
+
+  # two modules contributing to the same app's file are merged
+  cfgClientConfigMerged = evalHomeMod {
+    imports = [
+      { nixmsg.home.clientConfig.element.default_device_display_name = "Element (example)"; }
+      { nixmsg.home.clientConfig.element = elementClientConfig; }
+    ];
   };
 
   # The activation step's text is evaluated against a placeholder base and run for real by the
@@ -307,6 +336,46 @@ let
     (check "relocate/no-step-when-nothing-is-relocated" (
       (evalHomeMod { nixmsg.home.autostart = [ "telegram" ]; }).home.activation == { }
     ) "got a step without any relocation")
+
+    # ── client configuration: a JSON file in the app's state directory, declared where it works.
+    #    Relocated, the file belongs in the directory the link points at; written behind the link
+    #    home-manager would own both the link and a file inside what it points at ──
+    (check "clientConfig/relocated-app-gets-its-file-in-the-real-directory" (
+      (cfgClientConfigRelocated.home.file."msg/element/config.json".text or null)
+      == builtins.toJSON elementClientConfig + "\n"
+    ) "got: ${builtins.toJSON (builtins.attrNames cfgClientConfigRelocated.home.file)}")
+    (check "clientConfig/nothing-is-declared-behind-the-relocation-link" (
+      builtins.attrNames cfgClientConfigRelocated.home.file == [
+        ".config/Element"
+        "msg/element/config.json"
+      ]
+    ) "got: ${builtins.toJSON (builtins.attrNames cfgClientConfigRelocated.home.file)}")
+    (check "clientConfig/unrelocated-app-gets-its-file-at-its-own-path" (
+      builtins.attrNames cfgClientConfigPlain.home.file == [ ".config/Element/config.json" ]
+      && cfgClientConfigPlain.home.file.".config/Element/config.json".text == builtins.toJSON elementClientConfig + "\n"
+    ) "got: ${builtins.toJSON (builtins.attrNames cfgClientConfigPlain.home.file)}")
+    (check "clientConfig/empty-declares-no-file" (
+      (evalHomeMod { nixmsg.home.autostart = [ "element" ]; }).home.file == { }
+    ) "an empty clientConfig produced a file")
+    (check "clientConfig/definitions-from-several-modules-are-merged" (
+      builtins.fromJSON cfgClientConfigMerged.home.file.".config/Element/config.json".text
+      == elementClientConfig // { default_device_display_name = "Element (example)"; }
+    ) "got: ${cfgClientConfigMerged.home.file.".config/Element/config.json".text}")
+    (check "clientConfig/only-apps-whose-catalogue-entry-names-a-file-have-the-option" (
+      builtins.attrNames (evalHomeMod { }).nixmsg.home.clientConfig == [
+        "element"
+        "teams"
+      ]
+    ) "signal keeps its database key in config.json and must not be offered")
+    (check "clientConfig/a-relocation-target-outside-the-home-directory-is-refused" (
+      !(builtins.tryEval (
+        builtins.deepSeq (evalHomeMod {
+          nixmsg.home.relocate = [ "element" ];
+          nixmsg.home.relocateTo = "/elsewhere/msg";
+          nixmsg.home.clientConfig.element = elementClientConfig;
+        }).home.file null
+      )).success
+    ) "a file below a relocateTo outside $HOME was accepted")
 
     # ── nixmsg.flatpakApps carries id + remote TOGETHER, not just a bare id list ──
     (check "flatpakApps/threema-carries-its-own-remote" (

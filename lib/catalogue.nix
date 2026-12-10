@@ -100,6 +100,14 @@
 # `<relocateTo>/<app>.<leaf>`. Caches that the app rebuilds on its own are left out on purpose:
 # they are large, rewritten constantly, and nothing is lost when they go.
 #
+# `clientConfigFile` (optional) names a file inside the primary state directory that the app READS
+# as client configuration -- which server to use, which features to show -- as opposed to state it
+# writes. Only where the app's own documentation sets such a file apart from its state, because
+# the same name does not always mean that: Signal's `config.json` holds the key to its database,
+# and a declared file would replace it. `nixmsg.home.clientConfig.<app>` exists for the apps that
+# carry this field and renders the file; for an app that is relocated it lands in the relocated
+# directory, not behind the link.
+#
 # `appId` is the Wayland app-id the running window's `xdg_toplevel` surface actually advertises —
 # what a compositor's window-rule (`app-id="..."` in scroll/sway, `match app-id=` in niri) matches
 # against.
@@ -274,6 +282,11 @@
     # own comment attached to the call: "Set the desktop name explicitly to ensure correct
     # WM_CLASS and Wayland app_id when running with a system Electron binary."
     dataPath = ".config/Element";
+    # `<userData>/config.json` is Element's local configuration: element-desktop's own
+    # `lib/config.js` reads it with `existsSync` + `readFileSync` and lays it over the
+    # `config.json` the package installs. The app does not write it (its own settings go to
+    # `electron-config.json` beside it).
+    clientConfigFile = "config.json";
     appId = "Element";
   };
 
@@ -321,6 +334,9 @@
     # this package's actual shipped Electron version, 42.5.0. NOT the Flatpak id this table
     # previously guessed by naming convention.
     dataPath = ".config/teams-for-linux";
+    # `<userData>/config.json` is teams-for-linux's own configuration file (app/config/index.js
+    # reads it with `fs.existsSync` and merges it over the defaults); the app does not write it.
+    clientConfigFile = "config.json";
     appId = "teams-for-linux";
   };
 

@@ -30,6 +30,34 @@ let
   desktopOverrides = import ../lib/desktop-overrides.nix { };
   overrideNames = lib.attrNames desktopOverrides;
 
+  # The apps whose catalogue entry names a client configuration file (`clientConfigFile`).
+  clientConfigApps = lib.filter (n: catalogue.${n} ? clientConfigFile) appNames;
+
+  # `path` below $HOME, for a `home.file` key; home-manager cannot place a file outside it.
+  homeRelative =
+    path:
+    let
+      prefix = "${config.home.homeDirectory}/";
+    in
+    if lib.hasPrefix prefix path then
+      lib.removePrefix prefix path
+    else
+      throw "nixmsg.home.clientConfig: ${path} is not below the home directory ${config.home.homeDirectory}, so a file inside it cannot be declared through home.file";
+
+  # Where an app's client configuration file goes, relative to $HOME. A relocated app's state
+  # directory is a symlink managed by this module, so the file must be declared in the directory
+  # the link points at: home-manager would otherwise own both the link and a file inside what it
+  # points at, and refuses that. Without the relocation it belongs at the app's own path.
+  clientConfigTarget =
+    name:
+    let
+      entry = catalogue.${name};
+    in
+    if lib.elem name cfg.relocate then
+      "${homeRelative cfg.relocateTo}/${name}/${entry.clientConfigFile}"
+    else
+      "${entry.dataPath}/${entry.clientConfigFile}";
+
   # Every state directory a relocated app keeps, as the path the app uses (relative to $HOME) and
   # the leaf under `relocateTo` it moves to: the primary `dataPath` as `<app>`, each of the catalogue
   # entry's `extraDataPaths` as `<app>.<name>`.
@@ -239,6 +267,19 @@ in
     };
 
     # ── Per-app runtime tuning ────────────────────────────────────────────────────────────────
+    clientConfig = lib.genAttrs clientConfigApps (name: lib.mkOption {
+      type = lib.types.attrsOf lib.types.anything;
+      default = { };
+      description = ''
+        Client configuration for ${name}, rendered as JSON into `${catalogue.${name}.clientConfigFile}`
+        inside its state directory, the key names being the app's own (see its documentation).
+        Where that directory is relocated (`relocate`) the file is declared in the relocated
+        directory, so it works whether or not the app is relocated; for that, `relocateTo` has to
+        be below the home directory. Empty (the default) declares no file. Definitions from several
+        modules are merged.
+      '';
+    });
+
     desktopOverride = lib.genAttrs overrideNames (name: {
       enable = lib.mkEnableOption "a shadowing ~/.local/share/applications/${
         desktopOverrides.${name}.filename
@@ -290,8 +331,8 @@ in
     # throwIf rather than an `assertions` entry: this module is evaluated standalone by the
     # checks, where the module system carrying `assertions` is not composed, and a guard that
     # only fires inside a full home-manager evaluation is a guard that the tests cannot see.
-    home.file =
-      lib.throwIf (cfg.relocate != [ ] && cfg.relocateTo == null)
+    home.file = lib.mkMerge [
+      (lib.throwIf (cfg.relocate != [ ] && cfg.relocateTo == null)
         "nixmsg.home.relocate names apps but nixmsg.home.relocateTo is null -- there is nowhere to point their data at."
         (
           lib.listToAttrs (
@@ -302,7 +343,14 @@ in
               }
             ) (lib.concatMap stateDirs cfg.relocate)
           )
-        );
+        )
+      )
+
+      (lib.mapAttrs' (
+        name: settings:
+        lib.nameValuePair (clientConfigTarget name) { text = builtins.toJSON settings + "\n"; }
+      ) (lib.filterAttrs (_: settings: settings != { }) cfg.clientConfig))
+    ];
 
     # The directories those links point at have to EXIST: a link to nothing is not "an empty app
     # directory", it is a path every program tries to create or open and gets EEXIST or ENOENT
