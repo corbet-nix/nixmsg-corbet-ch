@@ -362,9 +362,10 @@ let
       in
       step != null && step.after == [ "writeBoundary" ] && step.before == [ "linkGeneration" ]
     ) "got: ${builtins.toJSON (cfgRelocateTargets.home.activation or null)}")
-    (check "relocate/targets-step-names-every-leaf" (
-      lib.hasInfix "in telegram threema whatsapp whatsapp.config; do" cfgRelocateTargets.home.activation.nixmsgRelocateTargets.data
-    ) "got: ${cfgRelocateTargets.home.activation.nixmsgRelocateTargets.data}")
+    (check "relocate/targets-step-names-every-leaf"
+      (lib.hasInfix "in telegram threema whatsapp whatsapp.config; do" cfgRelocateTargets.home.activation.nixmsgRelocateTargets.data)
+      "got: ${cfgRelocateTargets.home.activation.nixmsgRelocateTargets.data}"
+    )
     (check "relocate/no-step-when-nothing-is-relocated" (
       (evalHomeMod { nixmsg.home.autostart = [ "telegram" ]; }).home.activation == { }
     ) "got a step without any relocation")
@@ -390,8 +391,7 @@ let
       ]
     ) "got: ${cfgOverrideFlags.xdg.dataFile."applications/io.element.Element.desktop".text}")
     (check "desktopOverride/signal-entry-without-flags" (
-      cfgOverrideFlags.xdg.dataFile."applications/signal.desktop".text
-      == lib.concatStringsSep "\n" [
+      cfgOverrideFlags.xdg.dataFile."applications/signal.desktop".text == lib.concatStringsSep "\n" [
         "[Desktop Entry]"
         "Type=Application"
         "Name=Signal"
@@ -408,8 +408,9 @@ let
         ""
       ]
     ) "got: ${cfgOverrideFlags.xdg.dataFile."applications/signal.desktop".text}")
-    (check "desktopOverride/default-flags-are-the-researched-ones" (
-      lib.hasInfix "Exec=/usr/bin/element-desktop --ozone-platform=wayland --password-store=gnome-libsecret %u\n" cfgOverrideDefaults.xdg.dataFile."applications/io.element.Element.desktop".text
+    (check "desktopOverride/default-flags-are-the-researched-ones" (lib.hasInfix
+      "Exec=/usr/bin/element-desktop --ozone-platform=wayland --password-store=gnome-libsecret %u\n"
+      cfgOverrideDefaults.xdg.dataFile."applications/io.element.Element.desktop".text
     ) "got: ${cfgOverrideDefaults.xdg.dataFile."applications/io.element.Element.desktop".text}")
     (check "desktopOverride/autostart-uses-the-same-flags-as-the-entry" (
       cfgOverrideFlags.nixmsg.home.startupCommands == [
@@ -433,7 +434,9 @@ let
     ) "got: ${builtins.toJSON (builtins.attrNames cfgClientConfigRelocated.home.file)}")
     (check "clientConfig/unrelocated-app-gets-its-file-at-its-own-path" (
       builtins.attrNames cfgClientConfigPlain.home.file == [ ".config/Element/config.json" ]
-      && cfgClientConfigPlain.home.file.".config/Element/config.json".text == builtins.toJSON elementClientConfig + "\n"
+      &&
+        cfgClientConfigPlain.home.file.".config/Element/config.json".text
+        == builtins.toJSON elementClientConfig + "\n"
     ) "got: ${builtins.toJSON (builtins.attrNames cfgClientConfigPlain.home.file)}")
     (check "clientConfig/empty-declares-no-file" (
       (evalHomeMod { nixmsg.home.autostart = [ "element" ]; }).home.file == { }
@@ -448,15 +451,16 @@ let
         "msg/teams/config.json"
       ]
       && !(cfgTeamsConfigRelocated.xdg.configFile ? "teams-for-linux/config.json")
-      && builtins.fromJSON cfgTeamsConfigRelocated.home.file."msg/teams/config.json".text == {
-        trayIconEnabled = true;
-        minimizeOnClose = true;
-        closeAppOnCross = true;
-        cacheManagement = {
-          enabled = true;
-          maxCacheSizeMB = 600;
-        };
-      }
+      &&
+        builtins.fromJSON cfgTeamsConfigRelocated.home.file."msg/teams/config.json".text == {
+          trayIconEnabled = true;
+          minimizeOnClose = true;
+          closeAppOnCross = true;
+          cacheManagement = {
+            enabled = true;
+            maxCacheSizeMB = 600;
+          };
+        }
     ) "got: ${builtins.toJSON (builtins.attrNames cfgTeamsConfigRelocated.home.file)}")
     (check "clientConfig/only-apps-whose-catalogue-entry-names-a-file-have-the-option" (
       builtins.attrNames (evalHomeMod { }).nixmsg.home.clientConfig == [
@@ -466,11 +470,13 @@ let
     ) "signal keeps its database key in config.json and must not be offered")
     (check "clientConfig/a-relocation-target-outside-the-home-directory-is-refused" (
       !(builtins.tryEval (
-        builtins.deepSeq (evalHomeMod {
-          nixmsg.home.relocate = [ "element" ];
-          nixmsg.home.relocateTo = "/elsewhere/msg";
-          nixmsg.home.clientConfig.element = elementClientConfig;
-        }).home.file null
+        builtins.deepSeq
+          (evalHomeMod {
+            nixmsg.home.relocate = [ "element" ];
+            nixmsg.home.relocateTo = "/elsewhere/msg";
+            nixmsg.home.clientConfig.element = elementClientConfig;
+          }).home.file
+          null
       )).success
     ) "a file below a relocateTo outside $HOME was accepted")
 

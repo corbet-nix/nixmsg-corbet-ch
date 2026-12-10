@@ -273,18 +273,21 @@ in
     };
 
     # ── Per-app runtime tuning ────────────────────────────────────────────────────────────────
-    clientConfig = lib.genAttrs clientConfigApps (name: lib.mkOption {
-      type = lib.types.attrsOf lib.types.anything;
-      default = { };
-      description = ''
-        Client configuration for ${name}, rendered as JSON into `${catalogue.${name}.clientConfigFile}`
-        inside its state directory, the key names being the app's own (see its documentation).
-        Where that directory is relocated (`relocate`) the file is declared in the relocated
-        directory, so it works whether or not the app is relocated; for that, `relocateTo` has to
-        be below the home directory. Empty (the default) declares no file. Definitions from several
-        modules are merged.
-      '';
-    });
+    clientConfig = lib.genAttrs clientConfigApps (
+      name:
+      lib.mkOption {
+        type = lib.types.attrsOf lib.types.anything;
+        default = { };
+        description = ''
+          Client configuration for ${name}, rendered as JSON into `${catalogue.${name}.clientConfigFile}`
+          inside its state directory, the key names being the app's own (see its documentation).
+          Where that directory is relocated (`relocate`) the file is declared in the relocated
+          directory, so it works whether or not the app is relocated; for that, `relocateTo` has to
+          be below the home directory. Empty (the default) declares no file. Definitions from several
+          modules are merged.
+        '';
+      }
+    );
 
     desktopOverride = lib.genAttrs overrideNames (name: {
       enable = lib.mkEnableOption "a shadowing ~/.local/share/applications/${
@@ -388,7 +391,9 @@ in
         data = ''
           nixmsg_base=${lib.escapeShellArg cfg.relocateTo}
           if [[ -d $nixmsg_base ]]; then
-            for nixmsg_leaf in ${lib.escapeShellArgs (map (d: d.leaf) (lib.concatMap stateDirs cfg.relocate))}; do
+            for nixmsg_leaf in ${
+              lib.escapeShellArgs (map (d: d.leaf) (lib.concatMap stateDirs cfg.relocate))
+            }; do
               if [[ ! -e $nixmsg_base/$nixmsg_leaf && ! -L $nixmsg_base/$nixmsg_leaf ]]; then
                 run mkdir -m 0700 -- "$nixmsg_base/$nixmsg_leaf"
               fi
