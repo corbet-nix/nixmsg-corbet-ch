@@ -29,8 +29,8 @@ DEFAULT channel since threema has no `repo` entry) set the same Wayland app_id a
 repackage of Threema GmbH's own proprietary binary?
 
 **What's settled:** the two are confirmed to be genuinely different codebases, not just different
-builds of the same one. The Flatpak build's app_id is LIVE-verified: launched on a live Arch host
-(2026-08-03), where it's already linked and in daily use, `scrollmsg -t get_tree` reports app_id
+builds of the same one. The Flatpak build's app_id is LIVE-verified: launched on a live Arch host,
+where it's already linked and in daily use, `scrollmsg -t get_tree` reports app_id
 `"Threema"`. The AUR/nixpkgs build is `threema-ch/threema-web-electron` (internal package name
 `threema-consumer-web`), launched through the system's `electron37` package rather than a bundled
 one — an older major version than the Electron 42.5.0 that settled `teams`'s entry in the same
@@ -81,7 +81,7 @@ situation for its own AUR-channel tools.
 Flathub build) set as its Wayland app_id?
 
 **What was tried:** live — installed the Flathub build (`us.zoom.Zoom`) fresh on a live Arch host
-(2026-08-03) and ran it; no window was ever mapped in `scrollmsg -t get_tree` after ~30s (no
+and ran it; no window was ever mapped in `scrollmsg -t get_tree` after ~30s (no
 crash, no error beyond a harmless D-Bus warning). The app and its two pulled-in runtimes were
 removed again afterward. Source — the AUR package is a literal `cp -dpr` of Zoom's own vendor
 tree; no source exists to read. The vendor binary does link the
