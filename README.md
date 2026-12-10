@@ -44,7 +44,8 @@ evaluation that composes them; this flake's inputs are used by the checks and fo
 | `archRepoOn` | Arch derivatives whose own repository carries an otherwise-AUR-only name |
 | `nixpkgs` | nixpkgs attribute name, or `null` |
 | `binary` | Executable name on `$PATH` for the repo/AUR channels |
-| `dataPath` | The app's data directory, relative to `$HOME` |
+| `dataPath` | The app's primary state directory (session and message store), relative to `$HOME` |
+| `extraDataPaths` | Optional attribute set of leaf name to path, for further state directories (an app may keep settings and data in different trees) |
 | `appId` | Wayland app-id of the running window |
 | `x11Class` | X11 `WM_CLASS`, present only for apps whose window maps through XWayland |
 
@@ -87,7 +88,7 @@ Home-manager is a separate evaluation plane, so this module has its own `autosta
 |---|---|---|---|
 | `nixmsg.home.autostart` | list of catalogue names | `[]` | Apps to launch at session start |
 | `nixmsg.home.channel` | attribute set of `"repo"`, `"aur"`, `"flatpak"` | `{}` | Per-app channel override used to choose the launch command |
-| `nixmsg.home.relocate` | list of catalogue names | `[]` | Apps whose data directory is reached through a symlink to `relocateTo` |
+| `nixmsg.home.relocate` | list of catalogue names | `[]` | Apps whose state directories are reached through symlinks into `relocateTo`: `dataPath` as `<relocateTo>/<app>`, each `extraDataPaths` entry as `<relocateTo>/<app>.<name>` |
 | `nixmsg.home.relocateTo` | `null` or string | `null` | Directory holding relocated app data (example: `/data/msg`) |
 | `nixmsg.home.workspacePin.workspace` | `null` or string | `null` | Named workspace to pin `workspacePin.apps` to |
 | `nixmsg.home.workspacePin.apps` | list of catalogue names | `[]` | Apps to pin to that workspace |

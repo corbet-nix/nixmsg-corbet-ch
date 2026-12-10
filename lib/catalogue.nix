@@ -91,6 +91,15 @@
 # cover whichever channel actually exists — if a future entry ever populates both with genuinely
 # different binaries, this single field stops being sufficient and needs to become per-channel.
 #
+# `dataPath` is the app's primary state directory, relative to $HOME: the one holding the signed-in
+# session and the message store, which is what `nixmsg.home.relocate` moves. `extraDataPaths`
+# (optional, an attribute set of leaf name -> path relative to $HOME) names any further directory
+# the app keeps state in, because an app does not always keep it in one place: a Qt application
+# puts its settings under $XDG_CONFIG_HOME and its data under $XDG_DATA_HOME, two different trees.
+# A relocated app's primary directory lands at `<relocateTo>/<app>` and each extra at
+# `<relocateTo>/<app>.<leaf>`. Caches that the app rebuilds on its own are left out on purpose:
+# they are large, rewritten constantly, and nothing is lost when they go.
+#
 # `appId` is the Wayland app-id the running window's `xdg_toplevel` surface actually advertises —
 # what a compositor's window-rule (`app-id="..."` in scroll/sway, `match app-id=` in niri) matches
 # against.
@@ -426,7 +435,23 @@
     # point moves independent of this table. The app_id claim above does not depend on which
     # version is actually pinned: setDesktopFileName's argument hasn't changed across the tags
     # checked here.
-    dataPath = ".config/zapzap";
+    #
+    # STATE DIRECTORIES, read off the installed 7.x source and checked against the directories a
+    # running install holds. The application name is `ZapZap` (zapzap/__init__.py `__appname__`,
+    # applied by zapzap/app/application.py `setApplicationName`) and no organisation NAME is ever
+    # set, so Qt builds its paths from the application name alone:
+    #   ~/.local/share/ZapZap   QStandardPaths AppDataLocation (core/config/dictionary_store.py,
+    #                           core/config/database.py): the message database, the dictionaries
+    #                           and the QtWebEngine profile with the WhatsApp session
+    #                           (QtWebEngine/storage-whats: IndexedDB, Local Storage, cookies)
+    #   ~/.config/ZapZap        QSettings("ZapZap", "ZapZap") in core/config/settings_manager.py,
+    #                           file ZapZap.conf: the preferences
+    # `~/.cache/ZapZap` (HTTP and shader caches) is rebuilt by the app and is not relocated. The
+    # lower-case `~/.config/zapzap` this entry used to name is not a path the 7.x app reads. These
+    # are the paths of the native build (aur/repo); the Flatpak build keeps its state under
+    # `~/.var/app/com.rtosta.zapzap` instead.
+    dataPath = ".local/share/ZapZap";
+    extraDataPaths.config = ".config/ZapZap";
     appId = "com.rtosta.zapzap";
     # ...AND THE WINDOW IS XWAYLAND, so that correct `appId` describes a window this build never
     # produces. Measured on a live Arch host with the AUR/nixpkgs build in daily use, `scrollmsg -t

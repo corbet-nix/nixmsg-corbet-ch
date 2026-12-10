@@ -30,6 +30,25 @@ let
   desktopOverrides = import ../lib/desktop-overrides.nix { };
   overrideNames = lib.attrNames desktopOverrides;
 
+  # Every state directory a relocated app keeps, as the path the app uses (relative to $HOME) and
+  # the leaf under `relocateTo` it moves to: the primary `dataPath` as `<app>`, each of the catalogue
+  # entry's `extraDataPaths` as `<app>.<name>`.
+  stateDirs =
+    name:
+    let
+      entry = catalogue.${name};
+    in
+    [
+      {
+        path = entry.dataPath;
+        leaf = name;
+      }
+    ]
+    ++ lib.mapAttrsToList (k: p: {
+      path = p;
+      leaf = "${name}.${k}";
+    }) (entry.extraDataPaths or { });
+
   # An enabled override's resolved flags: the app's own researched Wayland flags, plus
   # --user-data-dir when this app's data is being relocated (an ordinary Electron flag, not
   # Wayland-specific — every Electron app honors it, so no per-app research was needed for this
@@ -148,7 +167,8 @@ in
       default = [ ];
       description = ''
         Apps whose data directory should live under `relocateTo` instead of its default place in
-        $HOME, reached by a symlink at the original path.
+        $HOME, reached by a symlink at the original path. An app that keeps state in more than one
+        directory (the catalogue's `extraDataPaths`) gets one symlink per directory.
       '';
     };
 
@@ -158,8 +178,9 @@ in
       example = "/home/someone/msg";
       description = ''
         Absolute path of the directory holding relocated app data; each app in `relocate` gets a
-        `<relocateTo>/<app>` leaf. Creating it, and giving it whatever snapshot or backup policy
-        it deserves, is the consumer's job -- this module only points at it.
+        `<relocateTo>/<app>` leaf, and a further `<relocateTo>/<app>.<name>` for each extra state
+        directory the catalogue lists for it. Creating it, and giving it whatever snapshot or
+        backup policy it deserves, is the consumer's job -- this module only points at it.
       '';
     };
 
@@ -274,11 +295,11 @@ in
         (
           lib.listToAttrs (
             map (
-              n:
-              lib.nameValuePair catalogue.${n}.dataPath {
-                source = config.lib.file.mkOutOfStoreSymlink "${cfg.relocateTo}/${n}";
+              d:
+              lib.nameValuePair d.path {
+                source = config.lib.file.mkOutOfStoreSymlink "${cfg.relocateTo}/${d.leaf}";
               }
-            ) cfg.relocate
+            ) (lib.concatMap stateDirs cfg.relocate)
           )
         );
 

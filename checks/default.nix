@@ -170,6 +170,16 @@ let
     nixmsg.home.relocateTo = "/example/msg";
   };
 
+  # An app with more than one state directory (whatsapp keeps data and settings in two trees)
+  # beside one with a single directory.
+  cfgRelocateExtra = evalHomeMod {
+    nixmsg.home.relocate = [
+      "whatsapp"
+      "telegram"
+    ];
+    nixmsg.home.relocateTo = "/example/msg";
+  };
+
   # ── Fixture 7: mumble (added 2026-08-04, repo channel) autostart + workspace pin on BOTH
   # planes — proves the new catalogue entry's `binary`/`appId` fields are wired all the way
   # through the same mechanism telegram's fixtures above exercise, not just present in the table.
@@ -244,6 +254,28 @@ let
       name = "relocate/unnamed-apps-are-left-alone";
       ok = !(cfgRelocate.home.file ? ".config/Signal");
     }
+
+    # ── an app with more than one state directory gets one link per directory: the primary at
+    #    `<app>`, each extra at `<app>.<name>`. The paths are the ones the app itself uses (ZapZap
+    #    is a Qt application named `ZapZap`: data under XDG_DATA_HOME, settings under XDG_CONFIG_HOME),
+    #    and the old lower-case path nothing reads must not come back ──
+    (check "relocate/whatsapp-links-its-data-directory" (
+      (cfgRelocateExtra.home.file.".local/share/ZapZap".source or null) == "/example/msg/whatsapp"
+    ) "got: ${builtins.toJSON (builtins.attrNames cfgRelocateExtra.home.file)}")
+    (check "relocate/whatsapp-links-its-settings-directory-as-a-second-leaf" (
+      (cfgRelocateExtra.home.file.".config/ZapZap".source or null) == "/example/msg/whatsapp.config"
+    ) "got: ${builtins.toJSON (builtins.attrNames cfgRelocateExtra.home.file)}")
+    (check "relocate/the-old-lowercase-whatsapp-path-is-gone" (
+      !(cfgRelocateExtra.home.file ? ".config/zapzap")
+    ) "got: ${builtins.toJSON (builtins.attrNames cfgRelocateExtra.home.file)}")
+    (check "relocate/a-single-directory-app-keeps-its-plain-leaf" (
+      builtins.attrNames cfgRelocateExtra.home.file == [
+        ".config/ZapZap"
+        ".local/share/TelegramDesktop"
+        ".local/share/ZapZap"
+      ]
+      && cfgRelocateExtra.home.file.".local/share/TelegramDesktop".source == "/example/msg/telegram"
+    ) "got: ${builtins.toJSON (builtins.attrNames cfgRelocateExtra.home.file)}")
 
     # ── nixmsg.flatpakApps carries id + remote TOGETHER, not just a bare id list ──
     (check "flatpakApps/threema-carries-its-own-remote" (
