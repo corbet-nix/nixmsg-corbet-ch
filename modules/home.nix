@@ -382,6 +382,23 @@ in
       };
     };
 
+    # teams-for-linux's configuration goes through `clientConfig`, like any other app's: written
+    # straight to `~/.config/teams-for-linux/config.json` it would sit behind the symlink a
+    # relocated teams directory is.
+    nixmsg.home.clientConfig.teams = lib.mkIf cfg.teamsConfig.enable (
+      {
+        trayIconEnabled = cfg.teamsConfig.trayIconEnabled;
+        minimizeOnClose = cfg.teamsConfig.minimizeOnClose;
+        closeAppOnCross = cfg.teamsConfig.closeAppOnCross;
+      }
+      // lib.optionalAttrs (cfg.teamsConfig.maxCacheSizeMB != null) {
+        cacheManagement = {
+          enabled = true;
+          maxCacheSizeMB = cfg.teamsConfig.maxCacheSizeMB;
+        };
+      }
+    );
+
     nixmsg.home.startupCommands = map launchCommand cfg.autostart;
     nixmsg.home.pinnedAppIds = map (n: catalogue.${n}.appId) cfg.workspacePin.apps;
 
@@ -399,25 +416,8 @@ in
       }
     ) (lib.filterAttrs (name: _: overrideEnabled name) desktopOverrides);
 
-    xdg.configFile = lib.mkMerge [
-      (lib.mkIf cfg.electronWaylandHint {
-        "environment.d/electron-wayland.conf".text = "ELECTRON_OZONE_PLATFORM_HINT=auto\n";
-      })
-      (lib.mkIf cfg.teamsConfig.enable {
-        "teams-for-linux/config.json".text = builtins.toJSON (
-          {
-            trayIconEnabled = cfg.teamsConfig.trayIconEnabled;
-            minimizeOnClose = cfg.teamsConfig.minimizeOnClose;
-            closeAppOnCross = cfg.teamsConfig.closeAppOnCross;
-          }
-          // lib.optionalAttrs (cfg.teamsConfig.maxCacheSizeMB != null) {
-            cacheManagement = {
-              enabled = true;
-              maxCacheSizeMB = cfg.teamsConfig.maxCacheSizeMB;
-            };
-          }
-        );
-      })
-    ];
+    xdg.configFile = lib.mkIf cfg.electronWaylandHint {
+      "environment.d/electron-wayland.conf".text = "ELECTRON_OZONE_PLATFORM_HINT=auto\n";
+    };
   };
 }

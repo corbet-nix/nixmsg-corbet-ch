@@ -101,7 +101,7 @@ Home-manager is a separate evaluation plane, so this module has its own `autosta
 | `nixmsg.home.desktopOverride.<app>.enable` | boolean | `false` | Whether to shadow the system `.desktop` file for that app |
 | `nixmsg.home.desktopOverride.<app>.dataDir` | `null` or string | `null` | Appended as `--user-data-dir=<path>`; Electron apps only |
 | `nixmsg.home.electronWaylandHint` | boolean | `true` | Writes `~/.config/environment.d/electron-wayland.conf` with `ELECTRON_OZONE_PLATFORM_HINT=auto` |
-| `nixmsg.home.teamsConfig.enable` | boolean | `false` | Whether to write `~/.config/teams-for-linux/config.json` |
+| `nixmsg.home.teamsConfig.enable` | boolean | `false` | Whether to write `~/.config/teams-for-linux/config.json`, through `clientConfig.teams` (so into the relocated directory when `teams` is relocated) |
 | `nixmsg.home.teamsConfig.trayIconEnabled` | boolean | `true` | `trayIconEnabled` in that config |
 | `nixmsg.home.teamsConfig.minimizeOnClose` | boolean | `true` | `minimizeOnClose` in that config |
 | `nixmsg.home.teamsConfig.closeAppOnCross` | boolean | `false` | `closeAppOnCross` in that config |

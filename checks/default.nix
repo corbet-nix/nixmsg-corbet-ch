@@ -205,6 +205,16 @@ let
     nixmsg.home.clientConfig.element = elementClientConfig;
   };
 
+  # teams-for-linux's typed options render through the same path, relocated or not
+  cfgTeamsConfigRelocated = evalHomeMod {
+    nixmsg.home.relocate = [ "teams" ];
+    nixmsg.home.relocateTo = "/example/msg";
+    nixmsg.home.teamsConfig = {
+      enable = true;
+      closeAppOnCross = true;
+    };
+  };
+
   # two modules contributing to the same app's file are merged
   cfgClientConfigMerged = evalHomeMod {
     imports = [
@@ -361,6 +371,22 @@ let
       builtins.fromJSON cfgClientConfigMerged.home.file.".config/Element/config.json".text
       == elementClientConfig // { default_device_display_name = "Element (example)"; }
     ) "got: ${cfgClientConfigMerged.home.file.".config/Element/config.json".text}")
+    (check "teamsConfig/is-written-into-the-real-directory-when-teams-is-relocated" (
+      builtins.attrNames cfgTeamsConfigRelocated.home.file == [
+        ".config/teams-for-linux"
+        "msg/teams/config.json"
+      ]
+      && !(cfgTeamsConfigRelocated.xdg.configFile ? "teams-for-linux/config.json")
+      && builtins.fromJSON cfgTeamsConfigRelocated.home.file."msg/teams/config.json".text == {
+        trayIconEnabled = true;
+        minimizeOnClose = true;
+        closeAppOnCross = true;
+        cacheManagement = {
+          enabled = true;
+          maxCacheSizeMB = 600;
+        };
+      }
+    ) "got: ${builtins.toJSON (builtins.attrNames cfgTeamsConfigRelocated.home.file)}")
     (check "clientConfig/only-apps-whose-catalogue-entry-names-a-file-have-the-option" (
       builtins.attrNames (evalHomeMod { }).nixmsg.home.clientConfig == [
         "element"
