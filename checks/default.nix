@@ -215,6 +215,28 @@ let
     };
   };
 
+  # Shadowing desktop entries. `flags` replaces the researched defaults, so a host whose Electron
+  # already picks Wayland itself (or whose flags live in the app's own flags file) can keep the
+  # entry without them.
+  cfgOverrideFlags = evalHomeMod {
+    nixmsg.home.desktopOverride.element = {
+      enable = true;
+      flags = [ "--password-store=gnome-libsecret" ];
+    };
+    nixmsg.home.desktopOverride.signal = {
+      enable = true;
+      flags = [ ];
+    };
+    nixmsg.home.autostart = [
+      "element"
+      "signal"
+    ];
+  };
+
+  cfgOverrideDefaults = evalHomeMod {
+    nixmsg.home.desktopOverride.element.enable = true;
+  };
+
   # two modules contributing to the same app's file are merged
   cfgClientConfigMerged = evalHomeMod {
     imports = [
@@ -346,6 +368,55 @@ let
     (check "relocate/no-step-when-nothing-is-relocated" (
       (evalHomeMod { nixmsg.home.autostart = [ "telegram" ]; }).home.activation == { }
     ) "got a step without any relocation")
+
+    # ── desktop-entry overrides: the whole entry, byte for byte, because a shadowing entry that
+    #    drops a field the upstream one carries (the window class a panel pairs windows by, the
+    #    TryExec that hides it when the binary is gone) breaks something nothing here would notice ──
+    (check "desktopOverride/element-entry-with-chosen-flags" (
+      cfgOverrideFlags.xdg.dataFile."applications/io.element.Element.desktop".text
+      == lib.concatStringsSep "\n" [
+        "[Desktop Entry]"
+        "Type=Application"
+        "Name=Element"
+        "Comment=Feature-rich client for Matrix"
+        "Exec=/usr/bin/element-desktop --password-store=gnome-libsecret %u"
+        "TryExec=/usr/bin/element-desktop"
+        "Icon=io.element.Element"
+        "Terminal=false"
+        "Categories=Network;InstantMessaging;Chat;IRCClient;"
+        "StartupWMClass=Element"
+        "MimeType=x-scheme-handler/element;x-scheme-handler/io.element.desktop;"
+        ""
+      ]
+    ) "got: ${cfgOverrideFlags.xdg.dataFile."applications/io.element.Element.desktop".text}")
+    (check "desktopOverride/signal-entry-without-flags" (
+      cfgOverrideFlags.xdg.dataFile."applications/signal.desktop".text
+      == lib.concatStringsSep "\n" [
+        "[Desktop Entry]"
+        "Type=Application"
+        "Name=Signal"
+        "Comment=Signal - Private Messenger"
+        "Exec=/usr/bin/signal-desktop -- %u"
+        "TryExec=/usr/bin/signal-desktop"
+        "Icon=signal-desktop"
+        "Terminal=false"
+        "Categories=Network;InstantMessaging;"
+        "StartupWMClass=signal"
+        "MimeType=x-scheme-handler/sgnl;x-scheme-handler/signalcaptcha;"
+        "Keywords=sgnl;chat;im;messaging;messenger;security;private;"
+        "X-GNOME-UsesNotifications=true"
+        ""
+      ]
+    ) "got: ${cfgOverrideFlags.xdg.dataFile."applications/signal.desktop".text}")
+    (check "desktopOverride/default-flags-are-the-researched-ones" (
+      lib.hasInfix "Exec=/usr/bin/element-desktop --ozone-platform=wayland --password-store=gnome-libsecret %u\n" cfgOverrideDefaults.xdg.dataFile."applications/io.element.Element.desktop".text
+    ) "got: ${cfgOverrideDefaults.xdg.dataFile."applications/io.element.Element.desktop".text}")
+    (check "desktopOverride/autostart-uses-the-same-flags-as-the-entry" (
+      cfgOverrideFlags.nixmsg.home.startupCommands == [
+        "/usr/bin/element-desktop --password-store=gnome-libsecret"
+        "/usr/bin/signal-desktop"
+      ]
+    ) "got: ${builtins.toJSON cfgOverrideFlags.nixmsg.home.startupCommands}")
 
     # ── client configuration: a JSON file in the app's state directory, declared where it works.
     #    Relocated, the file belongs in the directory the link points at; written behind the link

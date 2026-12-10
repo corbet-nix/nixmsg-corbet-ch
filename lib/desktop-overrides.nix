@@ -19,6 +19,10 @@
 # `io.element.Element.desktop` (not `element-desktop.desktop`). Getting this wrong means the
 # override sits next to the system entry instead of shadowing it — silently inert.
 #
+# Optional fields carry what the upstream entry has beyond the required ones, so that shadowing it
+# loses nothing a panel or launcher reads: `startupWMClass` (what pairs a window with its entry),
+# `keywords` and `extraLines` (further literal `Key=value` lines).
+#
 # `binary`/`argsSuffix` are split rather than one `exec` string so extra flags can be inserted
 # between them at the right position (immediately after the binary, before any existing arguments
 # — inserting after `%u`/`%U` would pass flags as if they were the URL argument).
@@ -57,6 +61,7 @@ in
     icon = "discord";
     categories = "Network;InstantMessaging;";
     mimeType = "x-scheme-handler/discord;";
+    startupWMClass = "discord";
     # Confirmed live by reading /usr/bin/discord: it's a bootstrap wrapper that downloads its own
     # Electron into ~/.config/discord/ and execs it — no flags-file support, argv is the only
     # reliable injection point. Bundles its own (often lagging) Electron version, so the
@@ -70,13 +75,18 @@ in
   signal = {
     # /usr/share/applications/signal.desktop
     filename = "signal.desktop";
-    binary = "signal-desktop";
+    # Absolute, like discord's and element's: it resolves without depending on the PATH of
+    # whatever launches the entry.
+    binary = "/usr/bin/signal-desktop";
     argsSuffix = "-- %u";
     name = "Signal";
     comment = "Signal - Private Messenger";
     icon = "signal-desktop";
     categories = "Network;InstantMessaging;";
     mimeType = "x-scheme-handler/sgnl;x-scheme-handler/signalcaptcha;";
+    startupWMClass = "signal";
+    keywords = "sgnl;chat;im;messaging;messenger;security;private;";
+    extraLines = [ "X-GNOME-UsesNotifications=true" ];
     # Confirmed does not read a flags file (signalapp/Signal-Desktop#5955).
     waylandFlags = [
       "--ozone-platform-hint=auto"
@@ -93,8 +103,9 @@ in
     name = "Element";
     comment = "Feature-rich client for Matrix";
     icon = "io.element.Element";
-    categories = "Network;InstantMessaging;Chat;IRCClient";
+    categories = "Network;InstantMessaging;Chat;IRCClient;";
     mimeType = "x-scheme-handler/element;x-scheme-handler/io.element.desktop;";
+    startupWMClass = "Element";
     # ⚠ Element's native-Wayland mode has open, acknowledged upstream bugs (element-desktop#728:
     # transparent window at startup, white screen joining Jitsi calls). Enabling this is a real
     # tradeoff, not a guaranteed clean win — test after activating.
@@ -123,6 +134,7 @@ in
     icon = "teams-for-linux";
     categories = "Network;Chat;InstantMessaging;Application;";
     mimeType = "x-scheme-handler/msteams;";
+    extraLines = [ "StartupNotify=true" ];
     waylandFlags = [ secretStoreFlag ];
   };
 }

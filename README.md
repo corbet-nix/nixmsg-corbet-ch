@@ -99,6 +99,7 @@ Home-manager is a separate evaluation plane, so this module has its own `autosta
 | `nixmsg.home.pinnedX11Classes` | list of strings (read-only) | — | X11 `WM_CLASS` values for pinned apps that map through XWayland |
 | `nixmsg.home.clientConfig.<app>` | attribute set (JSON values) | `{}` | Client configuration rendered as JSON into the app's `clientConfigFile` inside its state directory; exists for `element` and `teams`. A relocated app's file is declared in the relocated directory (so `relocateTo` must be below the home directory); empty declares no file; definitions merge |
 | `nixmsg.home.desktopOverride.<app>.enable` | boolean | `false` | Whether to shadow the system `.desktop` file for that app |
+| `nixmsg.home.desktopOverride.<app>.flags` | `null` or list of strings | `null` | Flags between the binary and its arguments, replacing the app's researched defaults (`[]` for none); the autostart command uses them too |
 | `nixmsg.home.desktopOverride.<app>.dataDir` | `null` or string | `null` | Appended as `--user-data-dir=<path>`; Electron apps only |
 | `nixmsg.home.electronWaylandHint` | boolean | `true` | Writes `~/.config/environment.d/electron-wayland.conf` with `ELECTRON_OZONE_PLATFORM_HINT=auto` |
 | `nixmsg.home.teamsConfig.enable` | boolean | `false` | Whether to write `~/.config/teams-for-linux/config.json`, through `clientConfig.teams` (so into the relocated directory when `teams` is relocated) |

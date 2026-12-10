@@ -77,7 +77,8 @@ let
       leaf = "${name}.${k}";
     }) (entry.extraDataPaths or { });
 
-  # An enabled override's resolved flags: the app's own researched Wayland flags, plus
+  # An enabled override's resolved flags: the app's own researched Wayland flags (or the ones the
+  # consumer set in their place), plus
   # --user-data-dir when this app's data is being relocated (an ordinary Electron flag, not
   # Wayland-specific — every Electron app honors it, so no per-app research was needed for this
   # part the way the Wayland flags needed per-app verification).
@@ -87,7 +88,8 @@ let
       entry = desktopOverrides.${name};
       ov = cfg.desktopOverride.${name};
     in
-    entry.waylandFlags ++ lib.optional (ov.dataDir != null) "--user-data-dir=${ov.dataDir}";
+    (if ov.flags != null then ov.flags else entry.waylandFlags)
+    ++ lib.optional (ov.dataDir != null) "--user-data-dir=${ov.dataDir}";
 
   overrideEnabled = name: cfg.desktopOverride ? ${name} && cfg.desktopOverride.${name}.enable;
 
@@ -136,12 +138,16 @@ let
         "Comment=${entry.comment}"
         (if entry ? genericName then "GenericName=${entry.genericName}" else null)
         "Exec=${execLine}"
+        "TryExec=${entry.binary}"
         "Icon=${entry.icon}"
         "Terminal=false"
         "Categories=${entry.categories}"
+        (if entry ? startupWMClass then "StartupWMClass=${entry.startupWMClass}" else null)
         "MimeType=${entry.mimeType}"
-        "" # trailing newline
+        (if entry ? keywords then "Keywords=${entry.keywords}" else null)
       ]
+      ++ (entry.extraLines or [ ])
+      ++ [ "" ] # trailing newline
     );
 in
 {
@@ -284,6 +290,18 @@ in
       enable = lib.mkEnableOption "a shadowing ~/.local/share/applications/${
         desktopOverrides.${name}.filename
       } for ${desktopOverrides.${name}.name}";
+      flags = lib.mkOption {
+        type = lib.types.nullOr (lib.types.listOf lib.types.str);
+        default = null;
+        example = [ "--password-store=gnome-libsecret" ];
+        description = ''
+          The flags put between the binary and its arguments, in place of the app's researched
+          defaults (lib/desktop-overrides.nix: the native-Wayland switches and the secret-store
+          flag). `null` keeps the defaults; a list replaces them, `[ ]` meaning none. For a host
+          where the Electron in use already picks Wayland by itself, or where the flags are
+          carried by the app's own flags file. The autostart command uses the same flags.
+        '';
+      };
       dataDir = lib.mkOption {
         type = lib.types.nullOr lib.types.str;
         default = null;
