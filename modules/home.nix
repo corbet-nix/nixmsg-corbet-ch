@@ -179,8 +179,9 @@ in
       description = ''
         Absolute path of the directory holding relocated app data; each app in `relocate` gets a
         `<relocateTo>/<app>` leaf, and a further `<relocateTo>/<app>.<name>` for each extra state
-        directory the catalogue lists for it. Creating it, and giving it whatever snapshot or
-        backup policy it deserves, is the consumer's job -- this module only points at it.
+        directory the catalogue lists for it. The leaves are created (mode 0700, when missing)
+        before the links are; `relocateTo` itself, and whatever snapshot or backup policy it
+        deserves, is the consumer's job -- this module only points into it.
       '';
     };
 
@@ -302,6 +303,36 @@ in
             ) (lib.concatMap stateDirs cfg.relocate)
           )
         );
+
+    # The directories those links point at have to EXIST: a link to nothing is not "an empty app
+    # directory", it is a path every program tries to create or open and gets EEXIST or ENOENT
+    # for (`mkdir` and `mkdir -p` refuse a dangling link, Node's `mkdirSync(.., { recursive })`
+    # answers ENOENT, Python's `makedirs(.., exist_ok=True)` answers FileExistsError), so an app
+    # that has never run on this host cannot even create its profile. Created here, before the
+    # links are, as the invoking user with mode 0700, since these directories hold sessions and
+    # keys. Only a MISSING leaf is created: one that exists keeps its mode and contents
+    # (it may hold a profile moved there by hand), and a dangling link at a leaf is left alone.
+    # `relocateTo` itself is not created, deliberately: it is where a mount or dataset sits, and a
+    # directory made in its place while that is absent would put the data on the wrong filesystem.
+    # Missing, it is reported and nothing is created.
+    home.activation = lib.mkIf (cfg.relocate != [ ] && cfg.relocateTo != null) {
+      nixmsgRelocateTargets = {
+        after = [ "writeBoundary" ];
+        before = [ "linkGeneration" ];
+        data = ''
+          nixmsg_base=${lib.escapeShellArg cfg.relocateTo}
+          if [[ -d $nixmsg_base ]]; then
+            for nixmsg_leaf in ${lib.escapeShellArgs (map (d: d.leaf) (lib.concatMap stateDirs cfg.relocate))}; do
+              if [[ ! -e $nixmsg_base/$nixmsg_leaf && ! -L $nixmsg_base/$nixmsg_leaf ]]; then
+                run mkdir -m 0700 -- "$nixmsg_base/$nixmsg_leaf"
+              fi
+            done
+          else
+            warnEcho "nixmsg: $nixmsg_base is not a directory; the relocated app directories were not created"
+          fi
+        '';
+      };
+    };
 
     nixmsg.home.startupCommands = map launchCommand cfg.autostart;
     nixmsg.home.pinnedAppIds = map (n: catalogue.${n}.appId) cfg.workspacePin.apps;

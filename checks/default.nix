@@ -83,6 +83,10 @@ let
         type = lib.types.attrsOf lib.types.attrs;
         default = { };
       };
+      home.activation = lib.mkOption {
+        type = lib.types.attrsOf lib.types.attrs;
+        default = { };
+      };
       # `relocate` renders through home-manager's own mkOutOfStoreSymlink, which lives on
       # `config.lib.file` rather than in nixpkgs' lib. Stubbing it to the identity keeps the
       # rendered target readable as a plain path in the assertions below, so a check can state
@@ -178,6 +182,17 @@ let
       "telegram"
     ];
     nixmsg.home.relocateTo = "/example/msg";
+  };
+
+  # The activation step's text is evaluated against a placeholder base and run for real by the
+  # `relocate-targets` check below.
+  cfgRelocateTargets = evalHomeMod {
+    nixmsg.home.relocate = [
+      "telegram"
+      "threema"
+      "whatsapp"
+    ];
+    nixmsg.home.relocateTo = "@base@";
   };
 
   # ── Fixture 7: mumble (added 2026-08-04, repo channel) autostart + workspace pin on BOTH
@@ -276,6 +291,22 @@ let
       ]
       && cfgRelocateExtra.home.file.".local/share/TelegramDesktop".source == "/example/msg/telegram"
     ) "got: ${builtins.toJSON (builtins.attrNames cfgRelocateExtra.home.file)}")
+
+    # ── the directories the links point at are created, before the links: one activation step,
+    #    ordered between the write boundary and the link generation, naming every leaf (the extra
+    #    state directory of an app included); nothing at all when nothing is relocated ──
+    (check "relocate/targets-are-created-before-the-links-are-written" (
+      let
+        step = cfgRelocateTargets.home.activation.nixmsgRelocateTargets or null;
+      in
+      step != null && step.after == [ "writeBoundary" ] && step.before == [ "linkGeneration" ]
+    ) "got: ${builtins.toJSON (cfgRelocateTargets.home.activation or null)}")
+    (check "relocate/targets-step-names-every-leaf" (
+      lib.hasInfix "in telegram threema whatsapp whatsapp.config; do" cfgRelocateTargets.home.activation.nixmsgRelocateTargets.data
+    ) "got: ${cfgRelocateTargets.home.activation.nixmsgRelocateTargets.data}")
+    (check "relocate/no-step-when-nothing-is-relocated" (
+      (evalHomeMod { nixmsg.home.autostart = [ "telegram" ]; }).home.activation == { }
+    ) "got a step without any relocation")
 
     # ── nixmsg.flatpakApps carries id + remote TOGETHER, not just a bare id list ──
     (check "flatpakApps/threema-carries-its-own-remote" (
@@ -463,7 +494,63 @@ let
         echo "all $passedCount nixmsg eval checks passed"
         touch $out
       '';
+  # The activation step, RUN: against a scratch directory, with the two helpers it calls
+  # (`run`, `warnEcho`) stubbed as home-manager defines them. What has to hold is that a missing
+  # leaf appears owned by the invoking user with mode 0700, that a leaf which exists keeps its
+  # mode and contents, that a dangling link at a leaf is left alone instead of aborting the whole
+  # activation, that a second run changes nothing, and that a missing `relocateTo` is reported and
+  # not created (a directory made in place of a mount would put the data on the wrong filesystem).
+  relocate-targets =
+    pkgs.runCommand "nixmsg-relocate-targets"
+      {
+        nativeBuildInputs = [
+          pkgs.bash
+          pkgs.coreutils
+          pkgs.gnugrep
+        ];
+        step = pkgs.writeText "relocate-targets.sh" cfgRelocateTargets.home.activation.nixmsgRelocateTargets.data;
+      }
+      ''
+        set -eu
+        run() { "$@"; }
+        warnEcho() { echo "warning: $*" >&2; }
+        apply() { sed "s|@base@|$1|g" "$step" > step.sh; ( . ./step.sh ); }
+        fail() { echo "relocate-targets: $*" >&2; exit 1; }
+
+        # the base is missing: reported, nothing created
+        apply "$PWD/absent" 2> err.txt
+        grep -q "is not a directory" err.txt || fail "no report for a missing relocateTo"
+        [ ! -e absent ] || fail "created a missing relocateTo"
+
+        # the base exists; one leaf exists already (with content and a wider mode), one is a
+        # dangling link
+        mkdir base
+        mkdir -m 0755 base/telegram
+        echo keep > base/telegram/data
+        ln -s "$PWD/nowhere" base/threema
+        apply "$PWD/base"
+
+        [ "$(stat -c %a base/telegram)" = 755 ] || fail "changed the mode of an existing leaf"
+        [ "$(cat base/telegram/data)" = keep ] || fail "touched an existing leaf"
+        [ -L base/threema ] && [ ! -e base/threema ] || fail "replaced a dangling link"
+        for leaf in whatsapp whatsapp.config; do
+          [ -d "base/$leaf" ] || fail "did not create $leaf"
+          [ "$(stat -c %a "base/$leaf")" = 700 ] || fail "$leaf is not 0700"
+          [ "$(stat -c %u "base/$leaf")" = "$(id -u)" ] || fail "$leaf is not owned by the invoking user"
+        done
+
+        # a second run changes nothing
+        find base | sort > before.txt
+        stat -c '%n %a %u' base/* | sort >> before.txt
+        apply "$PWD/base"
+        find base | sort > after.txt
+        stat -c '%n %a %u' base/* | sort >> after.txt
+        cmp before.txt after.txt || fail "a second run changed the tree"
+
+        echo "all relocate-targets assertions passed"
+        touch $out
+      '';
 in
 {
-  inherit eval-checks;
+  inherit eval-checks relocate-targets;
 }

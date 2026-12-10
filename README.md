@@ -22,6 +22,7 @@ cluster module defines into) and no sibling repository currently takes `nixmsg` 
 | `lib.catalogue` | `lib/catalogue.nix` — the client catalogue |
 | `lib.servers` | the `servers` attribute of `lib/servers.nix` — the server catalogue |
 | `checks.x86_64-linux.eval-checks` | host-plane eval checks |
+| `checks.x86_64-linux.relocate-targets` | runs the activation step that creates the relocated app directories |
 | `checks.x86_64-linux.cluster-eval` | cluster-module resolution and refusal checks |
 | `checks.x86_64-linux.cluster-render` | rendered-manifest checks for the greenfield example |
 | `checks.x86_64-linux.cluster-adopted` | rendered-manifest checks for the adopted example |
@@ -88,8 +89,8 @@ Home-manager is a separate evaluation plane, so this module has its own `autosta
 |---|---|---|---|
 | `nixmsg.home.autostart` | list of catalogue names | `[]` | Apps to launch at session start |
 | `nixmsg.home.channel` | attribute set of `"repo"`, `"aur"`, `"flatpak"` | `{}` | Per-app channel override used to choose the launch command |
-| `nixmsg.home.relocate` | list of catalogue names | `[]` | Apps whose state directories are reached through symlinks into `relocateTo`: `dataPath` as `<relocateTo>/<app>`, each `extraDataPaths` entry as `<relocateTo>/<app>.<name>` |
-| `nixmsg.home.relocateTo` | `null` or string | `null` | Directory holding relocated app data (example: `/data/msg`) |
+| `nixmsg.home.relocate` | list of catalogue names | `[]` | Apps whose state directories are reached through symlinks into `relocateTo`: `dataPath` as `<relocateTo>/<app>`, each `extraDataPaths` entry as `<relocateTo>/<app>.<name>`. A missing leaf is created (mode 0700) before the links are written, so a link never dangles; an existing one is left as it is |
+| `nixmsg.home.relocateTo` | `null` or string | `null` | Directory holding relocated app data (example: `/data/msg`). It must exist; it is never created, since it is where a mount or dataset sits |
 | `nixmsg.home.workspacePin.workspace` | `null` or string | `null` | Named workspace to pin `workspacePin.apps` to |
 | `nixmsg.home.workspacePin.apps` | list of catalogue names | `[]` | Apps to pin to that workspace |
 | `nixmsg.home.startupCommands` | list of strings (read-only) | — | Launch commands for `autostart` |
@@ -304,7 +305,7 @@ This repository declares no flake input on nixarch, nixflat, nixdesktop, nixscro
 | `lib/catalogue.nix` | Client catalogue |
 | `lib/servers.nix` | Server catalogue |
 | `lib/desktop-overrides.nix` | `.desktop` entry data for the apps that need an override |
-| `checks/default.nix` | Host-plane eval checks (`eval-checks`) |
+| `checks/default.nix` | Host-plane eval checks (`eval-checks`) and the relocation activation test (`relocate-targets`) |
 | `checks/cluster-eval.nix` | Cluster resolution and refusal checks |
 | `checks/cluster-render.nix` | Rendered-manifest checks for `examples/all` |
 | `checks/cluster-adopted.nix` | Rendered-manifest checks for `examples/adopted` |
@@ -321,6 +322,7 @@ The repository's tests are the flake's `checks` output, built by `nix flake chec
 | Check | What it verifies |
 |---|---|
 | `eval-checks` | Evaluates `modules/nixmsg.nix` and `modules/home.nix` with stubbed platform surfaces. Asserts that `flatpakApps` carries per-app remote data (Threema's own remote and `flatpakref` versus Flathub's), that an empty selection yields an empty list, that autostart commands use the real binary rather than the package name, that mumble resolves through both planes, that XWayland classes stay out of `pinnedAppIds`, and that `archRepoOn` moves `teams` between `archPackages` and `aurPackages` per `nixmsg.distro` |
+| `relocate-targets` | Runs the activation step `nixmsg.home.relocate` renders, in a scratch directory with home-manager's `run` and `warnEcho` stubbed: a missing leaf is created owned by the invoking user with mode 0700, an existing leaf keeps its mode and contents, a dangling link at a leaf is left alone, a second run changes nothing, and a missing `relocateTo` is reported rather than created |
 | `cluster-eval` | Builds nixidy environments through the real `nixk3s.apps` grammar and checks both directions: the example surface renders, an empty surface renders nothing, catalogue values reach the app, and each documented guard refuses its own malformed declaration with the expected message. Also checks catalogue self-consistency and that unknown servers, missing versions and missing namespaces are type/required-option errors |
 | `cluster-render` | Renders `examples/all/values.nix` and reads the manifests back with `yq`: ports, `Recreate` strategy, one replica, six mounts from one volume, `Directory` host-path type, single-key Secret projection, derived path variable, init-container order, probe values, empty resources, ClusterIP Services, and no adoption options |
 | `cluster-adopted` | Renders `examples/adopted/values.nix` and verifies that adoption produces server-side apply and diff, that init-container names, helper mount path, wait notice, volume name and projected path survive, that resources and probe budgets land, and that nothing leaks into the server that answered nothing |
