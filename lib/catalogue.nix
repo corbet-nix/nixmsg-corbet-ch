@@ -577,7 +577,13 @@
     flatpakRemote = null;
     # LIVE — see the header's own per-app section above for the capture and the StartupWMClass
     # contrast.
+    # Mumble 1.5 keeps state in two trees, both under a `Mumble` directory of their own, as the
+    # repo build (1.5.939) lays them out on a live Arch host:
+    #   ~/.config/Mumble/Mumble/mumble_settings.json (and its `.back`)   the settings
+    #   ~/.local/share/Mumble/Mumble/mumble.sqlite                       the database, with the
+    #                                           Overlay, Plugins and Themes directories beside it
     dataPath = ".config/Mumble";
+    extraDataPaths.data = ".local/share/Mumble";
     appId = "info.mumble.Mumble";
   };
 }

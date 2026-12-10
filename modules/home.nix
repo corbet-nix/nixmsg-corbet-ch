@@ -93,6 +93,66 @@ let
 
   overrideEnabled = name: cfg.desktopOverride ? ${name} && cfg.desktopOverride.${name}.enable;
 
+  # Whether an app runs as a Flatpak: the consumer pinned that channel, or the catalogue has no repo
+  # or AUR package for it at all.
+  usesFlatpak =
+    name:
+    let
+      entry = catalogue.${name};
+    in
+    (cfg.channel.${name} or null) == "flatpak" || (entry.repo == null && entry.aur == null);
+
+  # The relocated apps that run as a Flatpak: their sandbox has to be granted the relocation target.
+  relocatedFlatpaks = lib.filter usesFlatpak cfg.relocate;
+
+  # The apps that get a Flatpak override file: those the consumer wrote one for, and every relocated
+  # app that runs as a Flatpak.
+  flatpakOverrideApps = lib.unique (lib.attrNames cfg.flatpakOverride ++ relocatedFlatpaks);
+
+  # The override file of one app, in the key-file form `flatpak override --user` writes. The grants
+  # are the consumer's `filesystems` plus, for a relocated Flatpak, the directories it was relocated
+  # to: the app's own leaves under `relocateTo`, not `relocateTo` itself, so a messenger's sandbox
+  # does not see the others' data.
+  flatpakOverrideText =
+    name:
+    let
+      own =
+        cfg.flatpakOverride.${name} or {
+          filesystems = [ ];
+          busTalk = [ ];
+        };
+      grants = lib.unique (
+        own.filesystems
+        ++ lib.optionals (lib.elem name relocatedFlatpaks) (
+          map (d: "${cfg.relocateTo}/${d.leaf}") (stateDirs name)
+        )
+      );
+    in
+    lib.concatStringsSep "\n" (
+      lib.optionals (grants != [ ]) [
+        "[Context]"
+        "filesystems=${lib.concatMapStrings (g: "${g};") grants}"
+        ""
+      ]
+      ++ lib.optionals (own.busTalk != [ ]) (
+        [ "[Session Bus Policy]" ] ++ map (n: "${n}=talk") own.busTalk ++ [ "" ]
+      )
+    );
+
+  flatpakOverrideFiles = lib.listToAttrs (
+    lib.concatMap (
+      name:
+      let
+        text = flatpakOverrideText name;
+        id =
+          lib.throwIf (catalogue.${name}.flatpak == null)
+            "nixmsg.home.flatpakOverride.${name}: the catalogue entry for ${name} has no Flatpak id"
+            catalogue.${name}.flatpak;
+      in
+      lib.optional (text != "") (lib.nameValuePair "flatpak/overrides/${id}" { inherit text; })
+    ) flatpakOverrideApps
+  );
+
   # Resolve a launch command for `autostart` — reuses an enabled override's binary+flags so an
   # autostarted app gets the same Wayland/data-dir treatment as its shadowed .desktop entry,
   # rather than the two mechanisms silently disagreeing about how the app should be launched.
@@ -106,12 +166,8 @@ let
     else
       let
         entry = catalogue.${name};
-        requested = cfg.channel.${name} or null;
       in
-      if requested == "flatpak" || (entry.repo == null && entry.aur == null) then
-        "flatpak run ${entry.flatpak}"
-      else
-        entry.binary;
+      if usesFlatpak name then "flatpak run ${entry.flatpak}" else entry.binary;
   # entry.binary, NEVER entry.repo/entry.aur (the PACKAGE name) or entry.nixpkgs (a
   # NixOS-ecosystem name that can legitimately differ from either). Proven live that package name
   # and binary name diverge: `pacman -Ql telegram-desktop` installs `/usr/bin/Telegram` (capital
@@ -193,9 +249,12 @@ in
     # snapshot that follows. Giving it its own subvolume/dataset is what lets it carry its own
     # retention. The consumer decides where; this module only knows which path each app uses.
     #
-    # A FLATPAK APP NEEDS ONE MORE STEP the consumer must take: the sandbox has no access to the
-    # target by default, so a `flatpak override --filesystem=<target>` is required or the app
-    # sees a dangling link. Nothing here can grant that -- it is host state, not user config.
+    # A FLATPAK APP NEEDS ONE MORE STEP: its sandbox has no access to the target by default, and
+    # a link out of the app's own data directory that the sandbox cannot follow is a dangling link
+    # to the app. The grant is a per-user override file (`flatpak override --user`, kept under
+    # $XDG_DATA_HOME/flatpak/overrides), which is user configuration like any other and so is
+    # written here: every relocated app that runs as a Flatpak gets its own leaves under
+    # `relocateTo` granted. See `flatpakOverride` for anything beyond that.
     relocate = lib.mkOption {
       type = lib.types.listOf (lib.types.enum appNames);
       default = [ ];
@@ -203,6 +262,47 @@ in
         Apps whose data directory should live under `relocateTo` instead of its default place in
         $HOME, reached by a symlink at the original path. An app that keeps state in more than one
         directory (the catalogue's `extraDataPaths`) gets one symlink per directory.
+      '';
+    };
+
+    inPlace = lib.mkOption {
+      type = lib.types.listOf (lib.types.enum appNames);
+      default = [ ];
+      description = ''
+        Apps whose state stays where the app keeps it, on purpose: nothing is linked, created or
+        granted for them. The declaration is the point: an app is either relocated or deliberately
+        left alone, and naming it in both `relocate` and `inPlace` is an error, so moving an app
+        takes one explicit change instead of leaving a stale statement behind.
+      '';
+    };
+
+    flatpakOverride = lib.mkOption {
+      type = lib.types.attrsOf (
+        lib.types.submodule {
+          options = {
+            filesystems = lib.mkOption {
+              type = lib.types.listOf lib.types.str;
+              default = [ ];
+              example = [ "/data/shared" ];
+              description = "Further paths the sandbox may use, as `flatpak override --filesystem` takes them. The relocation targets of a relocated Flatpak are granted without being listed here.";
+            };
+            busTalk = lib.mkOption {
+              type = lib.types.listOf lib.types.str;
+              default = [ ];
+              example = [ "org.kde.StatusNotifierWatcher" ];
+              description = "Session-bus names the sandbox may talk to (`flatpak override --talk-name`), for example the tray watcher.";
+            };
+          };
+        }
+      );
+      default = { };
+      description = ''
+        Per-app Flatpak overrides, written as the per-user override file of the app's Flatpak id
+        (`$XDG_DATA_HOME/flatpak/overrides/<id>`). Only for apps that run as a Flatpak (see
+        `channel`); naming one that does not is an error, since it has no sandbox to override. A
+        relocated Flatpak gets its relocation targets granted automatically; this option is for
+        whatever else the sandbox needs. A per-user file adds to the system installation's own
+        overrides, it does not replace them.
       '';
     };
 
@@ -371,6 +471,34 @@ in
         name: settings:
         lib.nameValuePair (clientConfigTarget name) { text = builtins.toJSON settings + "\n"; }
       ) (lib.filterAttrs (_: settings: settings != { }) cfg.clientConfig))
+
+      (lib.throwIf (lib.intersectLists cfg.relocate cfg.inPlace != [ ])
+        "nixmsg.home: ${lib.concatStringsSep ", " (lib.intersectLists cfg.relocate cfg.inPlace)} is in both `relocate` and `inPlace`; an app's data is either moved or deliberately left where it is."
+        { }
+      )
+    ];
+
+    xdg.dataFile = lib.mkMerge [
+      (lib.mapAttrs' (
+        name: _:
+        lib.nameValuePair "applications/${desktopOverrides.${name}.filename}" {
+          text = mkDesktopFileText name;
+        }
+      ) (lib.filterAttrs (name: _: overrideEnabled name) desktopOverrides))
+
+      (
+        let
+          notFlatpak = lib.filter (n: !(usesFlatpak n)) (lib.attrNames cfg.flatpakOverride);
+          unknown = lib.filter (n: !(catalogue ? ${n})) (lib.attrNames cfg.flatpakOverride);
+        in
+        lib.throwIf (unknown != [ ])
+          "nixmsg.home.flatpakOverride names ${lib.concatStringsSep ", " unknown}, which is not in the catalogue."
+          (
+            lib.throwIf (notFlatpak != [ ])
+              "nixmsg.home.flatpakOverride names ${lib.concatStringsSep ", " notFlatpak}, which does not run as a Flatpak (see nixmsg.home.channel): there is no sandbox to override."
+              flatpakOverrideFiles
+          )
+      )
     ];
 
     # The directories those links point at have to EXIST: a link to nothing is not "an empty app
@@ -431,13 +559,6 @@ in
     nixmsg.home.pinnedX11Classes = lib.filter (c: c != null) (
       map (n: catalogue.${n}.x11Class or null) cfg.workspacePin.apps
     );
-
-    xdg.dataFile = lib.mapAttrs' (
-      name: _:
-      lib.nameValuePair "applications/${desktopOverrides.${name}.filename}" {
-        text = mkDesktopFileText name;
-      }
-    ) (lib.filterAttrs (name: _: overrideEnabled name) desktopOverrides);
 
     xdg.configFile = lib.mkIf cfg.electronWaylandHint {
       "environment.d/electron-wayland.conf".text = "ELECTRON_OZONE_PLATFORM_HINT=auto\n";

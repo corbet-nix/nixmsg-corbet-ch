@@ -310,6 +310,36 @@ let
     nixmsg.distro = "cachyos";
   };
 
+  # A relocated Flatpak (its sandbox is granted the relocation target) with one further bus name.
+  cfgFlatpakGrant = evalHomeMod {
+    nixmsg.home.channel.threema = "flatpak";
+    nixmsg.home.relocate = [ "threema" ];
+    nixmsg.home.relocateTo = "/example/msg";
+    nixmsg.home.flatpakOverride.threema.busTalk = [ "org.kde.StatusNotifierWatcher" ];
+  };
+
+  # A Flatpak that is not relocated, with an explicit path.
+  cfgFlatpakExplicit = evalHomeMod {
+    nixmsg.home.channel.threema = "flatpak";
+    nixmsg.home.flatpakOverride.threema.filesystems = [ "/data/shared" ];
+  };
+
+  # Apps left where they are, beside one that is relocated; and an app with two state trees
+  # (mumble) relocated.
+  cfgInPlace = evalHomeMod {
+    nixmsg.home.relocate = [ "telegram" ];
+    nixmsg.home.relocateTo = "/example/msg";
+    nixmsg.home.inPlace = [
+      "mumble"
+      "zoom"
+    ];
+  };
+
+  cfgRelocateMumble = evalHomeMod {
+    nixmsg.home.relocate = [ "mumble" ];
+    nixmsg.home.relocateTo = "/example/msg";
+  };
+
   results = [
     # ── relocate: a Qt app and a Flatpak app both get a symlink at their OWN data path, which is
     #    the whole reason this is not desktopOverride.dataDir (Electron's --user-data-dir reaches
@@ -369,6 +399,77 @@ let
     (check "relocate/no-step-when-nothing-is-relocated" (
       (evalHomeMod { nixmsg.home.autostart = [ "telegram" ]; }).home.activation == { }
     ) "got a step without any relocation")
+
+    # ── a relocated Flatpak is granted its relocation target, as a per-user override file of its
+    #    Flatpak id, and only its own leaves, not the directory that holds every messenger's data ──
+    (check "flatpakOverride/a-relocated-flatpak-is-granted-its-own-leaf-and-the-named-bus-name" (
+      cfgFlatpakGrant.xdg.dataFile."flatpak/overrides/ch.threema.threema-desktop".text
+      == lib.concatStringsSep "\n" [
+        "[Context]"
+        "filesystems=/example/msg/threema;"
+        ""
+        "[Session Bus Policy]"
+        "org.kde.StatusNotifierWatcher=talk"
+        ""
+      ]
+    ) "got: ${builtins.toJSON cfgFlatpakGrant.xdg.dataFile}")
+    (check "flatpakOverride/the-grant-does-not-reach-the-whole-relocation-directory" (
+      !(lib.hasInfix "filesystems=/example/msg;"
+        cfgFlatpakGrant.xdg.dataFile."flatpak/overrides/ch.threema.threema-desktop".text
+      )
+    ) "the grant named the directory holding every app's data")
+    (check "flatpakOverride/a-relocated-app-that-is-not-a-flatpak-gets-no-file" (
+      cfgRelocate.xdg.dataFile == { }
+    ) "got: ${builtins.toJSON (builtins.attrNames cfgRelocate.xdg.dataFile)}")
+    (check "flatpakOverride/explicit-paths-without-a-relocation" (
+      cfgFlatpakExplicit.xdg.dataFile."flatpak/overrides/ch.threema.threema-desktop".text
+      == lib.concatStringsSep "\n" [
+        "[Context]"
+        "filesystems=/data/shared;"
+        ""
+      ]
+    ) "got: ${builtins.toJSON cfgFlatpakExplicit.xdg.dataFile}")
+    (check "flatpakOverride/an-app-that-does-not-run-as-a-flatpak-is-refused" (
+      !(builtins.tryEval (
+        builtins.deepSeq
+          (evalHomeMod { nixmsg.home.flatpakOverride.telegram.busTalk = [ "org.example.Name" ]; })
+          .xdg.dataFile
+          null
+      )).success
+    ) "an override for an app with no sandbox was accepted")
+    (check "flatpakOverride/the-desktop-entries-are-still-written-beside-it" (
+      builtins.attrNames
+        (evalHomeMod {
+          nixmsg.home.channel.threema = "flatpak";
+          nixmsg.home.flatpakOverride.threema.busTalk = [ "org.example.Name" ];
+          nixmsg.home.desktopOverride.element.enable = true;
+        }).xdg.dataFile == [
+        "applications/io.element.Element.desktop"
+        "flatpak/overrides/ch.threema.threema-desktop"
+      ]
+    ) "the two sources of xdg.dataFile did not merge")
+
+    # ── an app can be left where it is on purpose: nothing is linked or created for it, and
+    #    naming it in both lists is refused ──
+    (check "inPlace/links-and-creates-nothing" (
+      builtins.attrNames cfgInPlace.home.file == [ ".local/share/TelegramDesktop" ]
+      && lib.hasInfix "in telegram; do" cfgInPlace.home.activation.nixmsgRelocateTargets.data
+    ) "got: ${builtins.toJSON (builtins.attrNames cfgInPlace.home.file)}")
+    (check "inPlace/an-app-in-both-lists-is-refused" (
+      !(builtins.tryEval (
+        builtins.deepSeq
+          (evalHomeMod {
+            nixmsg.home.relocate = [ "mumble" ];
+            nixmsg.home.relocateTo = "/example/msg";
+            nixmsg.home.inPlace = [ "mumble" ];
+          }).home.file
+          null
+      )).success
+    ) "an app named in relocate and inPlace was accepted")
+    (check "mumble/relocation-links-both-state-trees-as-two-leaves" (
+      cfgRelocateMumble.home.file.".config/Mumble".source == "/example/msg/mumble"
+      && cfgRelocateMumble.home.file.".local/share/Mumble".source == "/example/msg/mumble.data"
+    ) "got: ${builtins.toJSON (builtins.attrNames cfgRelocateMumble.home.file)}")
 
     # ── desktop-entry overrides: the whole entry, byte for byte, because a shadowing entry that
     #    drops a field the upstream one carries (the window class a panel pairs windows by, the
