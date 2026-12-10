@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 #
 # Per-app `.desktop` override data — ONLY for apps that need one. Real upstream desktop-entry
-# content, read directly off a live host (a CachyOS laptop, 2026-08-03), not guessed. Every field
+# content, read directly off a live host (a CachyOS laptop), not guessed. Every field
 # here was copied from the actual installed `/usr/share/applications/<file>` — see the comment on
 # each entry for exactly which file.
 #
@@ -118,7 +118,7 @@ in
   teams = {
     # /opt/teams-for-linux/teams-for-linux ships its own /usr/share/applications entry, but
     # unlike the three above it does NOT need this mechanism for Wayland — confirmed live
-    # (2026-08-03) via `ps aux`: its gpu-process already runs `--ozone-platform=wayland` with no
+    # via `ps aux`: its gpu-process already runs `--ozone-platform=wayland` with no
     # flags added, so its own startup code auto-detects the session type before Electron's
     # config.json is even read (matches upstream teams-for-linux#1675/#1604: config.json's
     # ozone-platform key is confirmed NOT to work, because Electron parses the real switch before

@@ -16,14 +16,14 @@
 # WHAT REMAINS THIS REPO'S TO PROVE is the CONTRACT it hands nixflat: `flatpakApps` carrying id and
 # remote TOGETHER, one remote resolved per APP rather than once per host. Threema's catalogue entry
 # (../lib/catalogue.nix) names `ch.threema.threema-desktop`, which does not exist on Flathub at all
-# (confirmed live, 2026-08-03 -- see that file's own header); the real desktop client is only ever
+# (confirmed live -- see that file's own header); the real desktop client is only ever
 # distributed from Threema GmbH's own repo. That is the fact the per-app shape exists for, and the
 # threema fixtures below are what keep a future "just default everything to Flathub" simplification
 # from passing.
 #
 # A SECOND BUG THIS SUITE EXISTS TO CATCH: modules/home.nix and modules/nixmsg.nix both used to
 # resolve an autostart LAUNCH COMMAND from the catalogue's `repo`/`aur` PACKAGE name, silently
-# assuming a package name is also its binary's name on $PATH. Proven false live, 2026-08-03:
+# assuming a package name is also its binary's name on $PATH. Proven false live:
 # `pacman -Ql telegram-desktop` installs `/usr/bin/Telegram` (capital T), not
 # `/usr/bin/telegram-desktop` -- the old command built cleanly and failed at runtime with no
 # signal at eval time. The fixtures below pin telegram specifically (its catalogue entry's
@@ -256,7 +256,7 @@ let
     nixmsg.home.relocateTo = "@base@";
   };
 
-  # ── Fixture 7: mumble (added 2026-08-04, repo channel) autostart + workspace pin on BOTH
+  # ── Fixture 7: mumble (repo channel) autostart + workspace pin on BOTH
   # planes — proves the new catalogue entry's `binary`/`appId` fields are wired all the way
   # through the same mechanism telegram's fixtures above exercise, not just present in the table.
   # mumble's catalogue entry carries only a "repo" channel, so this also exercises archPackages.
@@ -282,7 +282,7 @@ let
     ];
   };
 
-  # ── Fixture 8: teams on both `nixmsg.distro` answers (added 2026-08-07 alongside `archRepoOn`)
+  # ── Fixture 8: teams on both `nixmsg.distro` answers (added alongside `archRepoOn`)
   # — the whole point of the mechanism is that this ONE catalogue entry resolves to a DIFFERENT
   # output list depending on the host, so both directions have to be evaluated, not just one.
   cfgTeamsArch = evalMod {
@@ -615,7 +615,7 @@ let
       cfgMumbleHome.nixmsg.home.pinnedX11Classes == [ ]
     ) "got: ${builtins.toJSON cfgMumbleHome.nixmsg.home.pinnedX11Classes}")
 
-    # ── archRepoOn/distro (added 2026-08-07): teams-for-linux resolves via `pacman -Si` on a
+    # ── archRepoOn/distro: teams-for-linux resolves via `pacman -Si` on a
     #    CachyOS host's OWN repo, is in NO upstream Arch repository, and IS in the AUR -- the
     #    same shape nixagent's claude-code entry pinned first. BOTH distro answers matter: the
     #    split is a property of the catalogue entry AND the host, so a check that only ever

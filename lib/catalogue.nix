@@ -48,7 +48,7 @@
 # instead of a source build — teams-for-linux resolves via `pacman -Si` on a CachyOS host
 # (`Repository: cachyos`, CachyOS's OWN repo, not a `-v3`/`-v4` rebuild of an Arch one) but is in
 # NO upstream Arch repository at all (archlinux.org package search: 0 results), and IS in the AUR
-# (checked 2026-08-07; see the `teams` entry's own comment). A `pacman -Si` hit alone is NOT
+# (see the `teams` entry's own comment). A `pacman -Si` hit alone is NOT
 # sufficient evidence for treating a name as an official-repo package — trusting it alone would
 # hand a plain-Arch host a pacman target that cannot resolve, which fails the WHOLE transaction
 # (`pacman -S` is atomic), not just that one app. So `aur = "teams-for-linux"` stays the correct
@@ -60,7 +60,7 @@
 #
 # `nixpkgs` is separate from all three: the attribute under a nixpkgs instance, or `null` where
 # none exists. Every one of the 8 entries below DOES have a nixpkgs attribute (confirmed via
-# `nix search nixpkgs` / `nix eval` against nixpkgs-unstable, 2026-08-03) — messenger clients
+# `nix search nixpkgs` / `nix eval` against nixpkgs-unstable) — messenger clients
 # turned out to have better nixpkgs coverage than Arch/AUR coverage, the reverse of what a naive
 # guess would assume. Kept as its own field rather than folded into `repo` because a NixOS
 # consumer resolves through `nixpkgs`, never through `repo`/`aur`/`flatpak` — those three are
@@ -124,11 +124,11 @@
 # again later to override that default (discord/signal/element/teams-for-linux, all Electron; see
 # each entry below for which path applies). Proven wrong live, on this exact table's first draft:
 # Telegram's `.desktop` file declares `StartupWMClass=TelegramDesktop`, but `scrollmsg -t get_tree`
-# against the REAL running window (a live Arch host, 2026-08-03) reports `app_id:
+# against the REAL running window (a live Arch host) reports `app_id:
 # "org.telegram.desktop"` — the desktop-file id, not the StartupWMClass string. Reading
 # StartupWMClass produces a window-rule that silently matches nothing on Wayland, not an error.
 #
-# WHAT WAS VERIFIED, AND HOW, PER APP (2026-08-03, re-verified end to end after the
+# WHAT WAS VERIFIED, AND HOW, PER APP (re-verified end to end after the
 # StartupWMClass mistake above was found — see `../experiments/README.md` #002 (threema) and #005
 # (zoom) for what's still genuinely open):
 #
@@ -185,7 +185,7 @@
 #             whether Zoom's own code calls it, or with what string. `StartupWMClass=zoom`, read
 #             from two independent shipped `.desktop` files, is kept below as the best available
 #             placeholder — no longer claimed as settled.
-#   mumble    LIVE — launched on a live Arch host (2026-08-04), `scrollmsg -t get_tree`: app_id
+#   mumble    LIVE — launched on a live Arch host, `scrollmsg -t get_tree`: app_id
 #             "info.mumble.Mumble" for both windows Mumble opens on first run (the main window
 #             and its audio-config wizard dialog — same id for both). NOT "mumble": that's
 #             `StartupWMClass=mumble` in the shipped `.desktop` file
@@ -195,14 +195,14 @@
 # EVERY `flatpak` ID BELOW WAS CHECKED AGAINST A LIVE FLATHUB, not assumed — eight resolve there
 # (discord, telegram, signal, element, teams, whatsapp, zoom, mumble; confirmed via `flatpak
 # remote-ls flathub` and, for whatsapp/zoom/mumble specifically, `flatpak remote-info flathub
-# <id>`, 2026-08-03/2026-08-04); threema's does not and carries `flatpakRemote` naming its real
+# <id>`); threema's does not and carries `flatpakRemote` naming its real
 # vendor repo instead. Do not add a `flatpak` id to a future entry without the same check — a
 # wrong id is invisible at eval time and only surfaces as an install failure on a real host.
 #
 { ... }:
 {
   discord = {
-    # extra/discord, confirmed 2026-08-03 (archlinux.org package search). No AUR needed for the
+    # extra/discord, confirmed against the archlinux.org package search. No AUR needed for the
     # stable channel; AUR still separately hosts discord-canary/discord-ptb for the alpha/beta
     # release channels, deliberately NOT the default here (this table names the stable app).
     repo = "discord";
@@ -211,15 +211,15 @@
     binary = "discord";
     nixpkgs = "discord";
     flatpak = "com.discordapp.Discord";
-    # Confirmed live against `flatpak remote-ls flathub`, 2026-08-03 — genuinely on Flathub.
+    # Confirmed live against `flatpak remote-ls flathub` — genuinely on Flathub.
     flatpakRemote = null;
-    # LIVE — launched on a live Arch host (2026-08-03), scrollmsg -t get_tree: app_id "discord".
+    # LIVE — launched on a live Arch host, scrollmsg -t get_tree: app_id "discord".
     dataPath = ".config/discord";
     appId = "discord";
   };
 
   telegram = {
-    # extra/telegram-desktop, confirmed 2026-08-03. No AUR needed.
+    # extra/telegram-desktop, confirmed against the Arch repository. No AUR needed.
     repo = "telegram-desktop";
     aur = null;
     # NOT "telegram-desktop" — pacman -Ql telegram-desktop | grep /usr/bin/ -> /usr/bin/Telegram
@@ -229,7 +229,7 @@
     binary = "Telegram";
     nixpkgs = "telegram-desktop";
     flatpak = "org.telegram.desktop";
-    # Confirmed live against `flatpak remote-ls flathub`, 2026-08-03 — genuinely on Flathub.
+    # Confirmed live against `flatpak remote-ls flathub` — genuinely on Flathub.
     flatpakRemote = null;
     # LIVE, and the proof cited in the header above: was already running on a live Arch host,
     # scrollmsg -t get_tree: app_id "org.telegram.desktop" (the desktop-file id) — NOT
@@ -239,8 +239,8 @@
   };
 
   signal = {
-    # extra/signal-desktop, confirmed 2026-08-03 — moved into the official repo since the last
-    # time anyone checked this by hand; do not assume AUR-only without re-checking.
+    # extra/signal-desktop, confirmed against the Arch repository — it has moved into the official
+    # repo; do not assume AUR-only without re-checking.
     repo = "signal-desktop";
     aur = null;
     # pacman -Ql signal-desktop | grep /usr/bin/ -> /usr/bin/signal-desktop, confirmed on
@@ -249,7 +249,7 @@
     binary = "signal-desktop";
     nixpkgs = "signal-desktop";
     flatpak = "org.signal.Signal";
-    # Confirmed live against `flatpak remote-ls flathub`, 2026-08-03 — genuinely on Flathub.
+    # Confirmed live against `flatpak remote-ls flathub` — genuinely on Flathub.
     flatpakRemote = null;
     # SOURCE — the shipped app.asar's own package.json carries `"desktopName": "signal.desktop"`
     # (read directly out of /usr/lib/signal-desktop/resources/app.asar on a live Arch host);
@@ -263,9 +263,9 @@
   };
 
   element = {
-    # extra/element-desktop, confirmed 2026-08-03 — also moved into the official repo since the
-    # last time anyone checked this by hand. AUR element-desktop-bin exists as a fallback if
-    # extra ever lags, deliberately not the default while extra is current.
+    # extra/element-desktop, confirmed against the Arch repository — also moved into the official
+    # repo. AUR element-desktop-bin exists as a fallback if extra ever lags, deliberately not the
+    # default while extra is current.
     repo = "element-desktop";
     aur = null;
     # pacman -Ql element-desktop | grep /usr/bin/ -> /usr/bin/element-desktop, confirmed on
@@ -274,7 +274,7 @@
     nixpkgs = "element-desktop";
     # Legacy Riot naming retained upstream for compatibility.
     flatpak = "im.riot.Riot";
-    # Confirmed live against `flatpak remote-ls flathub`, 2026-08-03 — genuinely on Flathub
+    # Confirmed live against `flatpak remote-ls flathub` — genuinely on Flathub
     # (Flathub kept the legacy id too, not just upstream).
     flatpakRemote = null;
     # SOURCE — the shipped app.asar's own JS explicitly calls `app.setDesktopName("Element")`
@@ -293,14 +293,14 @@
   teams = {
     # No official Arch repo package exists, and Microsoft has shipped no native Linux client
     # since discontinuing classic Teams in Dec 2022 — "teams-for-linux" (IsmaelMartinez) is the
-    # de facto unofficial Electron wrapper, actively maintained (weekly-ish releases as of
-    # 2026-08-03) but a genuine third-party dependency: it can break silently if Microsoft
-    # changes the Teams web app in ways its injected scripts depend on.
+    # de facto unofficial Electron wrapper, actively maintained (weekly-ish releases) but a
+    # genuine third-party dependency: it can break silently if Microsoft changes the Teams web
+    # app in ways its injected scripts depend on.
     repo = null;
     aur = "teams-for-linux";
 
     # `archRepoOn` — see this file's header and nixagent's own lib/agents.nix `claude-code`
-    # entry, the case this mechanism was written for. Checked the same three ways, 2026-08-07:
+    # entry, the case this mechanism was written for. Checked the same three ways:
     #
     #   `pacman -Si teams-for-linux` (CachyOS host) -> found, `Repository: cachyos`, 2.14.1-1 --
     #                                    CachyOS's OWN repo, not a `-v3`/`-v4` rebuild of an Arch
@@ -325,7 +325,7 @@
     binary = "teams-for-linux";
     nixpkgs = "teams-for-linux";
     flatpak = "com.github.IsmaelMartinez.teams_for_linux";
-    # Confirmed live against `flatpak remote-ls flathub`, 2026-08-03 — genuinely on Flathub.
+    # Confirmed live against `flatpak remote-ls flathub` — genuinely on Flathub.
     flatpakRemote = null;
     # SOURCE, derived rather than captured live — see the header for the full chain. In short:
     # teams-for-linux only calls `app.setDesktopName()` when an operator sets the non-default
@@ -346,8 +346,8 @@
     # `nix eval`, NOT the unfree proprietary blob a naive guess would expect). Flatpak
     # ch.threema.threema-desktop is a separate, unofficial repackage of the proprietary vendor
     # Electron binary — kept as an alternative channel specifically because an ALREADY-LINKED
-    # Threema Beta flatpak install may exist on a host (confirmed live via `flatpak list`,
-    # 2026-08-03 — the real installed ID, corrected here from an earlier unverified guess of
+    # Threema Beta flatpak install may exist on a host (confirmed live via `flatpak list` — the
+    # real installed ID, corrected here from an earlier unverified guess of
     # "ch.threema.threema-web-desktop"): swapping a live-linked Threema instance to a different
     # build is a device-relink event, not a transparent package swap, so the consumer chooses
     # the channel per host rather than this table forcing one.
@@ -361,12 +361,12 @@
     binary = "threema";
     nixpkgs = "threema-desktop";
     flatpak = "ch.threema.threema-desktop";
-    # NOT ON FLATHUB — confirmed live, 2026-08-03: `flatpak remote-ls flathub` has no
+    # NOT ON FLATHUB — confirmed live: `flatpak remote-ls flathub` has no
     # ch.threema.threema-desktop at all. Flathub's own Threema listing is
     # ch.threema.threema-web-desktop, a DIFFERENT app (the browser-wrapper variant), so this is
     # not "the wrong Flathub build", it is an id that simply does not resolve there. The real
     # desktop client is distributed only from Threema GmbH's own repo, matching the remote
-    # already live on this host (`flatpak remotes`, 2026-08-03).
+    # already live on this host (`flatpak remotes`).
     flatpakRemote = {
       name = "threema-desktop";
       url = "https://releases.threema.ch/flatpak/threema-desktop/";
@@ -380,7 +380,7 @@
       # Threema's own documented install command is a `.flatpakref`, never a remote-add, for
       # exactly this reason: the ref carries `GPGKey=`, `Url=` and `SuggestRemoteName=` together,
       # so `flatpak install --from` registers the remote WITH its key and installs in one step.
-      # Verified live 2026-08-04 (HTTP 200, `GPGKey=` present); no `.flatpakrepo` is published at
+      # Verified live (HTTP 200, `GPGKey=` present); no `.flatpakrepo` is published at
       # any conventional path (four probed, all 404).
       #
       # Found the hard way: a host that had this remote added BY HAND months earlier worked, and
@@ -406,11 +406,11 @@
     # WhatsApp has never had an official Linux client, and no official Arch repo package exists
     # for any third-party wrapper either. Between the two maintained AUR wrappers, ZapZap is the
     # one this table names — not on features (both are WebEngine shells around web.whatsapp.com,
-    # functionally the same app), on maintenance and adoption, checked directly against the AUR,
-    # 2026-08-03:
+    # functionally the same app), on maintenance and adoption, checked directly against the AUR
+    # at the time of choosing:
     #
-    #   zapzap   75 votes, popularity 5.65, last updated 2026-07-30, PyQt6 + PyQt6-WebEngine
-    #   whatsie  24 votes, popularity 1.08, last updated 2026-04-04, version string
+    #   zapzap   75 votes, popularity 5.65, updated recently, PyQt6 + PyQt6-WebEngine
+    #   whatsie  24 votes, popularity 1.08, updated months earlier, version string
     #            5.1.0.r0.g004863f — a git snapshot off an untagged commit, not a tagged release
     #
     # Whatsie was this table's previous pick; it isn't gone from the AUR, it's simply no longer
@@ -436,7 +436,7 @@
     binary = "zapzap";
     nixpkgs = "zapzap";
     flatpak = "com.rtosta.zapzap";
-    # Confirmed live against `flatpak remote-info flathub com.rtosta.zapzap`, 2026-08-03 —
+    # Confirmed live against `flatpak remote-info flathub com.rtosta.zapzap` —
     # genuinely on Flathub.
     flatpakRemote = null;
     # SOURCE — upstream's own zapzap/app/application.py calls
@@ -446,7 +446,7 @@
     # `StartupWMClass=zapzap` in the same shipped .desktop file — exactly the field the header
     # above explains is wrong for Wayland. nixpkgs' own `zapzap` attribute does NOT build
     # 6.5.2.5 (a since-corrected claim this entry used to make): infra's pinned nixpkgs builds
-    # zapzap-6.2.4 (`nix eval --raw <infra's nixpkgs flake ref>#zapzap.name`, 2026-08-03) —
+    # zapzap-6.2.4 (`nix eval --raw <infra's nixpkgs flake ref>#zapzap.name`) —
     # nixpkgs tracks its own point in zapzap's history, not any specific upstream tag, and that
     # point moves independent of this table. The app_id claim above does not depend on which
     # version is actually pinned: setDesktopFileName's argument hasn't changed across the tags
@@ -491,7 +491,7 @@
   };
 
   zoom = {
-    # No official Arch repo package — confirmed against archlinux.org, 2026-08-03: no "zoom"
+    # No official Arch repo package — confirmed against archlinux.org: no "zoom"
     # package in core/extra/multilib. AUR "zoom" (738 votes, maintainer edh, updated 2026-07) is a
     # repackage of Zoom's own vendor `.pkg.tar.xz` — Zoom ships no source at all, so unlike
     # Threema there is no from-source alternative to weigh against it; its PKGBUILD's `package()`
@@ -505,13 +505,13 @@
     binary = "zoom";
     # NOT `pkgs.zoom` — that resolves cleanly to an unrelated package, the same trap class as
     # `pkgs.ark` being a Jupyter R kernel rather than the KDE archiver. The real attribute is
-    # `zoom-us`. Confirmed 2026-08-03:
+    # `zoom-us`. Confirmed:
     #   nix eval --raw nixpkgs#zoom-us.name  =>  zoom-7.1.0.3715
     #   nix eval --raw nixpkgs#zoom.name     =>  zoom-1.1.5
     # Getting this backwards doesn't error at eval time — it installs a wrong package, cleanly.
     nixpkgs = "zoom-us";
     flatpak = "us.zoom.Zoom";
-    # Confirmed live against `flatpak remote-info flathub us.zoom.Zoom`, 2026-08-03 — genuinely on
+    # Confirmed live against `flatpak remote-info flathub us.zoom.Zoom` — genuinely on
     # Flathub (version 7.1.5.4332 there, a few weeks ahead of the AUR package's 7.1.5-1 but the
     # same 7.1.5 line — nothing here suggests channel divergence worth tracking).
     flatpakRemote = null;
@@ -531,7 +531,7 @@
     # WORK chat, not a personal messenger (the infra launcher files it under the `biz` row with
     # Teams and Zoom). Slack ships Linux only as its own .deb, so no official Arch repository
     # carries it; AUR `slack-desktop` (4.53.276 at the time of writing, confirmed installed on a
-    # live Arch host 2026-11-04) repackages that vendor package without compiling anything.
+    # live Arch host) repackages that vendor package without compiling anything.
     repo = null;
     aur = "slack-desktop";
     # pacman -Ql slack-desktop | grep /usr/bin/ -> /usr/bin/slack, confirmed on a live Arch host.
@@ -539,7 +539,7 @@
     # nixpkgs' unfree `slack`, the vendor package as well.
     nixpkgs = "slack";
     flatpak = "com.slack.Slack";
-    # Confirmed live against `flatpak remote-info flathub com.slack.Slack`, 2026-11-04.
+    # Confirmed live against `flatpak remote-info flathub com.slack.Slack`.
     flatpakRemote = null;
     dataPath = ".config/Slack";
     # UNVERIFIED until a window has been measured in `scrollmsg -t get_tree`: the shipped
@@ -558,21 +558,21 @@
     # here with their own voice channels, and a ninth "just voice" table would only split one
     # install/autostart/workspace-pin mechanism into two for no real gain.
     #
-    # extra/mumble, confirmed 2026-08-04 (`pacman -Qi mumble` -> `Installed From:
+    # extra/mumble, confirmed (`pacman -Qi mumble` -> `Installed From:
     # cachyos-extra-v3`, CachyOS's mirror of Arch `extra`). No AUR needed.
     repo = "mumble";
     aur = null;
     # pacman -Ql mumble | grep /usr/bin/ -> /usr/bin/mumble AND /usr/bin/mumble-overlay,
-    # confirmed on a live Arch host, 2026-08-04. NOT "mumble-overlay": that binary is the
+    # confirmed on a live Arch host. NOT "mumble-overlay": that binary is the
     # LD_PRELOAD in-game overlay helper (an optional dependency of the package, "bash: for
     # mumble-overlay"), not the client itself — launching it directly opens nothing.
     binary = "mumble";
     # nix eval --raw <pinned nixpkgs>#legacyPackages.x86_64-linux.mumble.name -> mumble-1.5.901,
-    # confirmed 2026-08-04 against the exact nixpkgs revision infra's flake.lock pins (nixpkgs
+    # confirmed against the exact nixpkgs revision infra's flake.lock pins (nixpkgs
     # tracks its own point in mumble's history, same expected drift zapzap's own entry documents).
     nixpkgs = "mumble";
     flatpak = "info.mumble.Mumble";
-    # Confirmed live against `flatpak remote-info flathub info.mumble.Mumble`, 2026-08-04 —
+    # Confirmed live against `flatpak remote-info flathub info.mumble.Mumble` —
     # genuinely on Flathub (version 1.5.915 there, matching the repo package's own version).
     flatpakRemote = null;
     # LIVE — see the header's own per-app section above for the capture and the StartupWMClass
