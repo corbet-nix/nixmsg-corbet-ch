@@ -5,12 +5,14 @@ a "not yet" in `lib/catalogue.nix` or the modules that is reasoned, not measured
 running instance of the app. Results feed back into the catalogue as they close; a fully-closed
 question moves out of this file into `../studies/README.md` instead of lingering here answered.
 
-`validate-nixpkgs-names.nix` is the one exception that's a real, runnable check rather than a
-question: `nix-instantiate --eval --strict experiments/validate-nixpkgs-names.nix -A missing`
-confirms every catalogue entry's `nixpkgs` attribute actually resolves (currently: all 8 do) —
-resolving is a weaker claim than being the RIGHT attribute, though: it would happily say "resolves"
-for a wrong-but-existing attribute too. See `zoom`'s own comment in `lib/catalogue.nix` for why
-that distinction mattered for real this time (`pkgs.zoom` resolves, and is not Zoom).
+`validate-nixpkgs-names.nix` is a real, runnable check rather than a question: the flake check
+`checks.x86_64-linux.validate-nixpkgs-names` runs it on every push, and
+`nix-instantiate --eval --strict experiments/validate-nixpkgs-names.nix -A missing` remains
+available ad hoc. It confirms every catalogue entry's `nixpkgs` attribute actually resolves in the
+pinned nixpkgs (currently: all 10 do) — resolving is a weaker claim than being the RIGHT
+attribute, though: it would happily say "resolves" for a wrong-but-existing attribute too. See
+`zoom`'s own comment in `lib/catalogue.nix` for why that distinction mattered for real this time
+(`pkgs.zoom` resolves, and is not Zoom).
 
 ## Table of contents
 

@@ -89,9 +89,30 @@
           # under test and why (`flatpakApps` carrying a remote per APP, and the autostart launch
           # commands resolving to a binary rather than a package name).
           hostPlane = import ./checks { inherit pkgs; };
+
+          # The catalogue's `nixpkgs` attributes, resolved against THIS evaluation's pinned nixpkgs
+          # rather than a second `<nixpkgs>`. A renamed attribute fails at eval time before a host's
+          # own NixOS evaluation would report it, and `checked` keeps the count visible in the log.
+          validate-nixpkgs-names =
+            let
+              validation = import ./experiments/validate-nixpkgs-names.nix { inherit pkgs; };
+            in
+            if validation.missing != [ ] then
+              throw "nixmsg validate-nixpkgs-names FAILED: catalogue attributes not found in nixpkgs: ${builtins.toJSON validation.missing}"
+            else
+              pkgs.runCommand "nixmsg-validate-nixpkgs-names"
+                {
+                  checked = toString validation.checked;
+                }
+                ''
+                  echo "all $checked catalogue nixpkgs attributes resolve"
+                  touch $out
+                '';
         in
         hostPlane
         // {
+          inherit validate-nixpkgs-names;
+
           # The cluster module's own resolution and every guard it makes, in BOTH directions: an
           # empty surface renders nothing, a declared one resolves, and each refusal gets a
           # declaration that must be refused.
