@@ -87,7 +87,10 @@ in
     startupWMClass = "signal";
     keywords = "sgnl;chat;im;messaging;messenger;security;private;";
     extraLines = [ "X-GNOME-UsesNotifications=true" ];
-    # Confirmed does not read a flags file (signalapp/Signal-Desktop#5955).
+    # Upstream Signal Desktop itself does not read a flags file
+    # (signalapp/Signal-Desktop#5955); Arch's `extra/signal-desktop` wrapper reads
+    # `$XDG_CONFIG_HOME/signal-desktop-flags.conf` (exposed via
+    # `nixmsg.home.flagsFile.signal`).
     waylandFlags = [
       "--ozone-platform-hint=auto"
       "--use-tray-icon"

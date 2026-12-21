@@ -108,6 +108,11 @@
 # carry this field and renders the file; for an app that is relocated it lands in the relocated
 # directory, not behind the link.
 #
+# `flagsFile` (optional) names a file relative to `$XDG_CONFIG_HOME` that a distro's launcher
+# wrapper reads for extra flags on every invocation (CLI, desktop entry, autostart). Only
+# populated where a packaged wrapper actually reads one; `nixmsg.home.flagsFile.<app>` is
+# generated only for entries carrying this field.
+#
 # `appId` is the Wayland app-id the running window's `xdg_toplevel` surface actually advertises —
 # what a compositor's window-rule (`app-id="..."` in scroll/sway, `match app-id=` in niri) matches
 # against.
@@ -259,6 +264,10 @@
     # signal-desktop's local DB failed to decrypt against this host's current keyring backend (an
     # unrelated, in-flight issue) and it crashed before ever mapping a window.
     dataPath = ".config/Signal";
+    # Upstream Signal Desktop itself does not read a flags file
+    # (signalapp/Signal-Desktop#5955); Arch's `extra/signal-desktop` wrapper reads
+    # `$XDG_CONFIG_HOME/signal-desktop-flags.conf` on every invocation.
+    flagsFile = "signal-desktop-flags.conf";
     appId = "signal";
   };
 

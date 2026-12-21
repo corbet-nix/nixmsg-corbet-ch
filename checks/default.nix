@@ -340,6 +340,21 @@ let
     nixmsg.home.relocateTo = "/example/msg";
   };
 
+  # Launcher flags files (`flagsFile`): signal's Arch wrapper reads
+  # `$XDG_CONFIG_HOME/signal-desktop-flags.conf`; empty declares no file, and the file
+  # coexists with the electronWaylandHint file.
+  cfgFlagsFileOne = evalHomeMod {
+    nixmsg.home.flagsFile.signal = [ "--password-store=gnome-libsecret" ];
+  };
+
+  cfgFlagsFileMulti = evalHomeMod {
+    nixmsg.home.electronWaylandHint = false;
+    nixmsg.home.flagsFile.signal = [
+      "--password-store=gnome-libsecret"
+      "--ozone-platform-hint=auto"
+    ];
+  };
+
   results = [
     # ── relocate: a Qt app and a Flatpak app both get a symlink at their OWN data path, which is
     #    the whole reason this is not desktopOverride.dataDir (Electron's --user-data-dir reaches
@@ -740,6 +755,39 @@ let
       cfgTeamsDefaultDistro.nixmsg.aurPackages == [ "teams-for-linux" ]
       && cfgTeamsDefaultDistro.nixmsg.archPackages == [ ]
     ) "got: ${builtins.toJSON cfgTeamsDefaultDistro.nixmsg}")
+
+    # ── launcher flags files: only entries naming a `flagsFile` get the option, empty
+    #    declares no file, and the rendered file is one flag per line ──
+    (check "flagsFile/only-signal-has-the-option" (
+      builtins.attrNames (evalHomeMod { }).nixmsg.home.flagsFile == [ "signal" ]
+    ) "got: ${builtins.toJSON (builtins.attrNames (evalHomeMod { }).nixmsg.home.flagsFile)}")
+    (check "flagsFile/empty-by-default-declares-no-file" (
+      !(evalHomeMod { }).xdg.configFile ? "signal-desktop-flags.conf"
+    ) "got: ${builtins.toJSON (builtins.attrNames (evalHomeMod { }).xdg.configFile)}")
+    (check "flagsFile/one-flag-renders-one-line-and-keeps-the-wayland-hint" (
+      cfgFlagsFileOne.xdg.configFile."signal-desktop-flags.conf".text
+      == "--password-store=gnome-libsecret\n"
+      &&
+        cfgFlagsFileOne.xdg.configFile."environment.d/electron-wayland.conf".text
+        == "ELECTRON_OZONE_PLATFORM_HINT=auto\n"
+    ) "got: ${builtins.toJSON (builtins.attrNames cfgFlagsFileOne.xdg.configFile)}")
+    (check "flagsFile/two-flags-render-two-lines-and-nothing-else" (
+      builtins.attrNames cfgFlagsFileMulti.xdg.configFile == [ "signal-desktop-flags.conf" ]
+      &&
+        cfgFlagsFileMulti.xdg.configFile."signal-desktop-flags.conf".text
+        == "--password-store=gnome-libsecret\n--ozone-platform-hint=auto\n"
+    ) "got: ${builtins.toJSON cfgFlagsFileMulti.xdg.configFile}")
+    (check "flagsFile/an-empty-flag-is-refused" (
+      !(builtins.tryEval (
+        builtins.deepSeq (evalHomeMod { nixmsg.home.flagsFile.signal = [ "" ]; }).xdg.configFile null
+      )).success
+    ) "an empty flag was accepted")
+    (check "flagsFile/a-multiline-flag-is-refused" (
+      !(builtins.tryEval (
+        builtins.deepSeq (evalHomeMod { nixmsg.home.flagsFile.signal = [ "--foo\n--bar" ]; }).xdg.configFile
+          null
+      )).success
+    ) "a multiline flag was accepted")
 
     (check "teams/archRepoOn-is-scoped-to-the-entry-that-names-it-not-every-aur-app-on-that-distro"
       (

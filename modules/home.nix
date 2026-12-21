@@ -33,6 +33,9 @@ let
   # The apps whose catalogue entry names a client configuration file (`clientConfigFile`).
   clientConfigApps = lib.filter (n: catalogue.${n} ? clientConfigFile) appNames;
 
+  # The apps whose catalogue entry names a launcher flags file (`flagsFile`).
+  flagsFileApps = lib.filter (n: catalogue.${n} ? flagsFile) appNames;
+
   # `path` below $HOME, for a `home.file` key; home-manager cannot place a file outside it.
   homeRelative =
     path:
@@ -389,6 +392,21 @@ in
       }
     );
 
+    flagsFile = lib.genAttrs flagsFileApps (
+      name:
+      lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+        example = [ "--password-store=gnome-libsecret" ];
+        description = ''
+          Extra flags for ${name}, rendered one per line into
+          `$XDG_CONFIG_HOME/${catalogue.${name}.flagsFile}`, the flags file the distro's
+          launcher wrapper reads on every invocation. Empty (the default) declares no file.
+          Definitions from several modules concatenate.
+        '';
+      }
+    );
+
     desktopOverride = lib.genAttrs overrideNames (name: {
       enable = lib.mkEnableOption "a shadowing ~/.local/share/applications/${
         desktopOverrides.${name}.filename
@@ -560,8 +578,20 @@ in
       map (n: catalogue.${n}.x11Class or null) cfg.workspacePin.apps
     );
 
-    xdg.configFile = lib.mkIf cfg.electronWaylandHint {
-      "environment.d/electron-wayland.conf".text = "ELECTRON_OZONE_PLATFORM_HINT=auto\n";
-    };
+    xdg.configFile = lib.mkMerge [
+      (lib.mkIf cfg.electronWaylandHint {
+        "environment.d/electron-wayland.conf".text = "ELECTRON_OZONE_PLATFORM_HINT=auto\n";
+      })
+      (lib.mapAttrs' (
+        name: flags:
+        lib.throwIf (lib.any (f: f == "" || lib.hasInfix "\n" f) flags)
+          "nixmsg.home.flagsFile.${name}: every flag must be a non-empty single-line string."
+          (
+            lib.nameValuePair catalogue.${name}.flagsFile {
+              text = lib.concatStringsSep "\n" flags + "\n";
+            }
+          )
+      ) (lib.filterAttrs (_: flags: flags != [ ]) cfg.flagsFile))
+    ];
   };
 }
