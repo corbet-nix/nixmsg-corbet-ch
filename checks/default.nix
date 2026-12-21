@@ -114,6 +114,51 @@ let
       ];
     }).config;
 
+  # Stub of the NixOS-only surface modules/nixos.nix writes to (`environment.systemPackages`,
+  # `warnings`) plus `assertions` from modules/nixmsg.nix (which modules/nixos.nix imports).
+  nixosSurfaceStub = { lib, ... }: {
+    options = {
+      environment.systemPackages = lib.mkOption {
+        type = lib.types.listOf lib.types.anything;
+        default = [ ];
+      };
+      warnings = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+      };
+      assertions = lib.mkOption {
+        type = lib.types.listOf lib.types.attrs;
+        default = [ ];
+      };
+    };
+  };
+
+  # Pure stub pkgs for modules/nixos.nix checks: carries only the attributes exercised below so no
+  # unfree nixpkgs derivations are forced, while omitting `discord` deliberately to exercise the
+  # missing-attribute warning path.
+  stubNixosPkgs = {
+    signal-desktop = {
+      name = "stub-signal-desktop";
+    };
+    telegram-desktop = {
+      name = "stub-telegram-desktop";
+    };
+    mumble = {
+      name = "stub-mumble";
+    };
+  };
+
+  evalNixosMod =
+    extraConfig:
+    (lib.evalModules {
+      modules = [
+        nixosSurfaceStub
+        { _module.args.pkgs = stubNixosPkgs; }
+        ../modules/nixos.nix
+        extraConfig
+      ];
+    }).config;
+
   # ── Fixture 1: ONLY a non-Flathub app declared (threema, pinned to its flatpak channel -- its
   # auto-resolution default is "aur", so channel has to be named explicitly to exercise this path).
   cfgThreemaOnly = evalMod {
@@ -353,6 +398,28 @@ let
       "--password-store=gnome-libsecret"
       "--ozone-platform-hint=auto"
     ];
+  };
+
+  # NixOS backend (`modules/nixos.nix`): resolves non-flatpak selections into
+  # `environment.systemPackages`, excludes flatpak-channel apps, and skips missing attributes
+  # with a warning naming the missing attribute.
+  cfgNixosEmpty = evalNixosMod { };
+
+  cfgNixosSelected = evalNixosMod {
+    nixmsg.apps.signal.enable = true;
+    nixmsg.apps.telegram.enable = true;
+  };
+
+  cfgNixosFlatpakOnly = evalNixosMod {
+    nixmsg.apps.threema = {
+      enable = true;
+      channel = "flatpak";
+    };
+  };
+
+  cfgNixosMissingAttr = evalNixosMod {
+    nixmsg.apps.discord.enable = true;
+    nixmsg.apps.mumble.enable = true;
   };
 
   results = [
@@ -795,6 +862,34 @@ let
         && cfgThreemaCachyos.nixmsg.archPackages == [ ]
       )
       "threema-desktop carries no archRepoOn -- got aurPackages=${builtins.toJSON cfgThreemaCachyos.nixmsg.aurPackages} archPackages=${builtins.toJSON cfgThreemaCachyos.nixmsg.archPackages}"
+    )
+
+    # ── modules/nixos.nix: systemPackages resolution, Flatpak exclusion, missing-attr warning ──
+    (check "nixos/empty-selection-installs-nothing-and-emits-no-warnings"
+      (cfgNixosEmpty.environment.systemPackages == [ ] && cfgNixosEmpty.warnings == [ ])
+      "got systemPackages=${builtins.toJSON cfgNixosEmpty.environment.systemPackages} warnings=${builtins.toJSON cfgNixosEmpty.warnings}"
+    )
+    (check "nixos/selected-non-flatpak-apps-resolve-into-systemPackages"
+      (
+        lib.sort (a: b: a < b) (map (p: p.name) cfgNixosSelected.environment.systemPackages) == [
+          "stub-signal-desktop"
+          "stub-telegram-desktop"
+        ]
+        && cfgNixosSelected.warnings == [ ]
+      )
+      "got systemPackages=${builtins.toJSON cfgNixosSelected.environment.systemPackages} warnings=${builtins.toJSON cfgNixosSelected.warnings}"
+    )
+    (check "nixos/flatpak-channel-apps-are-excluded-from-systemPackages"
+      (cfgNixosFlatpakOnly.environment.systemPackages == [ ] && cfgNixosFlatpakOnly.warnings == [ ])
+      "got systemPackages=${builtins.toJSON cfgNixosFlatpakOnly.environment.systemPackages} warnings=${builtins.toJSON cfgNixosFlatpakOnly.warnings}"
+    )
+    (check "nixos/missing-nixpkgs-attribute-is-skipped-with-warning"
+      (
+        map (p: p.name) cfgNixosMissingAttr.environment.systemPackages == [ "stub-mumble" ]
+        && builtins.length cfgNixosMissingAttr.warnings == 1
+        && lib.hasInfix "discord" (builtins.head cfgNixosMissingAttr.warnings)
+      )
+      "got systemPackages=${builtins.toJSON cfgNixosMissingAttr.environment.systemPackages} warnings=${builtins.toJSON cfgNixosMissingAttr.warnings}"
     )
   ];
 
